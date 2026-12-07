@@ -948,6 +948,14 @@ input,textarea,select{border-color:var(--line);border-radius:12px;background:#F6
 #sheet .acc-h[aria-expanded="true"] b,#sheet .acc-h[aria-expanded="true"] i,#sheet .acc-h[aria-expanded="true"] small{color:#fff}
 #sheet .acc-h[aria-expanded="true"] i{transform:rotate(-90deg)}
 #sheet .tp{padding:2px 2px 8px}
+#sheet .acc-h{padding:10px 14px}
+#sheet h3{font-size:20px}
+#sheet .when{margin-top:-6px;font-size:13px}
+#sheet .paybar{padding:8px 16px}
+#sheet .paybar b{font-size:22px}
+#sheet .docs,#sheet .docrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#sheet .docs .btn,#sheet .docrow .btn{font-size:14px;padding:9px 6px}
+#sheet .docs .grp-h{display:none}
 /* day sheet: tabs + compact */
 #sheet{gap:8px}
 #sheet .tabs-old{position:sticky;top:34px;z-index:2;display:grid;grid-template-columns:repeat(4,1fr);gap:3px;background:#E9EDF5;border-radius:12px;padding:3px;margin:0 -4px}
@@ -1516,7 +1524,7 @@ function render(){
 
 // ---------- sheet ----------
 let docNoteCur='';
-function openDay(k){ try{showRateErr(false)}catch(_){} try{showTab('det')}catch(_){}
+function openDay(k){ try{showRateErr(false)}catch(_){} try{showTab('')}catch(_){}
   editingKey=k; const dt=fromKey(k), h=heb(dt), e=days[k]||{}, hol=holiday(dt);
   docNoteCur=e.docNote||''; $('fDocNote').value=docNoteCur;
   $('shTitle').textContent=`יום ${WD[dt.getUTCDay()]}, ${gem(h.d)} ב${hebMonthName(h)}`;

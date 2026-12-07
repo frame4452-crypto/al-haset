@@ -34,4 +34,16 @@ $('sheet').addEventListener('click',ev=>{ const b=ev.target.closest('[data-acc]'
 $('sheet').addEventListener('input',()=>setTimeout(updSum,0)); $('sheet').addEventListener('change',()=>setTimeout(updSum,0));'''
     s = s.replace(old_js, new_js)
     s = s.replace('#sheet .tabs{position:sticky', '#sheet .tabs-old{position:sticky')
+    # open the day with every section closed, and make the closed page fit one screen
+    for old in ["try{showTab('det')}catch(_){}", "try{ if(!switching) showTab('det'); }catch(_){}"]:
+        s = s.replace(old, old.replace("showTab('det')", "showTab('')"))
+    s = s.replace('#sheet .tp{padding:2px 2px 8px}', '''#sheet .tp{padding:2px 2px 8px}
+#sheet .acc-h{padding:10px 14px}
+#sheet h3{font-size:20px}
+#sheet .when{margin-top:-6px;font-size:13px}
+#sheet .paybar{padding:8px 16px}
+#sheet .paybar b{font-size:22px}
+#sheet .docs,#sheet .docrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#sheet .docs .btn,#sheet .docrow .btn{font-size:14px;padding:9px 6px}
+#sheet .docs .grp-h{display:none}''')
     return s
