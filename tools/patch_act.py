@@ -377,3 +377,8 @@ rep('''  if(b.dataset.more!=null){''', '''  if(b.dataset.up!=null||b.dataset.dn!
   if(b.dataset.more!=null){''')
 open(P, 'w', encoding='utf-8').write(s)
 print('patched 7 OK')
+# ---------- accordion ----------
+import sys as _s; _s.path.insert(0, '/home/claude')
+from acc_patch import accordion
+s = open(P, encoding='utf-8').read(); s = accordion(s, rep)
+open(P, 'w', encoding='utf-8').write(s); print('patched 8 OK')

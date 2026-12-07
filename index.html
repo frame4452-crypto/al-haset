@@ -939,9 +939,18 @@ textarea{min-height:64px;resize:vertical}
 input,textarea,select{border-color:var(--line);border-radius:12px;background:#F6F7FB}
 .btn{border-radius:14px}
 
+
+#sheet .acc-h{display:flex;align-items:center;gap:8px;width:100%;border:0;border-radius:14px;background:#fff;padding:12px 14px;font:inherit;text-align:right;box-shadow:0 1px 3px rgba(15,23,42,.07);cursor:pointer}
+#sheet .acc-h b{font-size:16px;color:var(--ink)}
+#sheet .acc-h small{flex:1;min-width:0;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sheet .acc-h i{font-style:normal;font-size:20px;color:var(--muted);transition:transform .15s}
+#sheet .acc-h[aria-expanded="true"]{background:var(--accent);box-shadow:0 2px 8px rgba(15,23,42,.15)}
+#sheet .acc-h[aria-expanded="true"] b,#sheet .acc-h[aria-expanded="true"] i,#sheet .acc-h[aria-expanded="true"] small{color:#fff}
+#sheet .acc-h[aria-expanded="true"] i{transform:rotate(-90deg)}
+#sheet .tp{padding:2px 2px 8px}
 /* day sheet: tabs + compact */
 #sheet{gap:8px}
-#sheet .tabs{position:sticky;top:34px;z-index:2;display:grid;grid-template-columns:repeat(4,1fr);gap:3px;background:#E9EDF5;border-radius:12px;padding:3px;margin:0 -4px}
+#sheet .tabs-old{position:sticky;top:34px;z-index:2;display:grid;grid-template-columns:repeat(4,1fr);gap:3px;background:#E9EDF5;border-radius:12px;padding:3px;margin:0 -4px}
 #sheet .tabs button{border:0;background:transparent;border-radius:9px;padding:7px 2px;font-size:13px;font-weight:700;color:var(--muted)}
 #sheet .tabs button[aria-selected="true"]{background:#fff;color:var(--accent);box-shadow:0 1px 2px rgba(15,23,42,.12)}
 #sheet .tp{display:flex;flex-direction:column;gap:8px}
@@ -1059,12 +1068,7 @@ input,textarea,select{border-color:var(--line);border-radius:12px;background:#F6
     <div class="when" id="shWhen"></div>
     <span class="holtag" id="shHol" hidden></span>
     <div class="paybar" id="payBar"><span>סה״כ לתשלום <small>(לפני מע״מ)</small></span><b id="payTotal">—</b></div>
-    <div class="tabs" role="tablist" aria-label="חלקי היום">
-      <button type="button" role="tab" data-tab="det" aria-selected="true">פרטים</button>
-      <button type="button" role="tab" data-tab="money" aria-selected="false">מחירים</button>
-      <button type="button" role="tab" data-tab="hours" aria-selected="false">שעות ונוספות</button>
-      <button type="button" role="tab" data-tab="pay" aria-selected="false">תשלום</button>
-    </div>
+    <button type="button" class="acc-h" data-acc="det" aria-expanded="false"><b>פרטים</b><small data-sum="det"></small><i aria-hidden="true">‹</i></button>
     <div class="tp" data-tp="det">
     <label for="fClient">לקוח
       <input id="fClient" list="clientList" autocomplete="off" placeholder="שם הלקוח או חברת ההפקה">
@@ -1087,6 +1091,7 @@ input,textarea,select{border-color:var(--line);border-radius:12px;background:#F6
 </div>
     <label class="check" id="wOneDay" for="fOneDay"><input type="checkbox" id="fOneDay"><span>הפקה חד־יומית (לא פרסומת)</span></label>
     </div>
+    <button type="button" class="acc-h" data-acc="money" aria-expanded="false"><b>מחירים</b><small data-sum="money"></small><i aria-hidden="true">‹</i></button>
     <div class="tp" data-tp="money" hidden>
     <label for="fRate"><span id="fRateLbl">תעריף יומי (₪)</span>
       <input id="fRate" type="number" inputmode="decimal" min="0" step="any" placeholder="סכום ליום מלא" aria-describedby="rateErr">
@@ -1123,6 +1128,7 @@ input,textarea,select{border-color:var(--line);border-radius:12px;background:#F6
     </div>
     <div class="calc" id="calcBox" hidden></div>
     </div>
+    <button type="button" class="acc-h" data-acc="hours" aria-expanded="false"><b>שעות ונוספות</b><small data-sum="hours"></small><i aria-hidden="true">‹</i></button>
     <div class="tp" data-tp="hours" hidden>
     <div class="timerow">
       <label for="fStart">התחלה<input id="fStart" type="time"></label>
@@ -1145,6 +1151,7 @@ input,textarea,select{border-color:var(--line);border-radius:12px;background:#F6
     </div>
     <label class="check" id="w75" for="f75" hidden><input type="checkbox" id="f75"><span>לחייב 75% מיום עבודה (עבדת עד 6 שעות)</span></label>
     </div>
+    <button type="button" class="acc-h" data-acc="pay" aria-expanded="false"><b>תשלום והערות</b><small data-sum="pay"></small><i aria-hidden="true">‹</i></button>
     <div class="tp" data-tp="pay" hidden>
     <label class="check cancbox" id="cancWrap" for="fCanc"><input type="checkbox" id="fCanc"><span id="cancTxt">היום הזה בוטל</span></label>
     <div class="cancfee" id="cancFee" hidden><label for="fCancType">דמי ביטול</label><select id="fCancType"><option value="none">בלי תשלום</option><option value="50">50% מהיום</option><option value="100">100% מהיום</option><option value="fixed">סכום מוסכם</option></select><input type="number" inputmode="decimal" min="0" step="any" id="fCancAmt" placeholder="סכום לפני מע״מ" hidden><span class="paynote" id="cancNote"></span></div>
@@ -1621,8 +1628,14 @@ function renderItems(){
     <div class="iextra" ${open?'':'hidden'}><input data-f="disc" data-n="${i}" type="number" inputmode="decimal" min="0" max="100" step="any" value="${it.disc||''}" placeholder="הנחה %" aria-label="הנחה באחוזים"><input data-f="sku" data-n="${i}" value="${esc(it.sku||'')}" placeholder="מק״ט" aria-label="מק״ט" inputmode="numeric"><button type="button" class="free" data-free="${i}" aria-pressed="${Number(it.disc)===100}">חינם</button><span id="lt${i}">${itemTotalText(it)}</span></div>
   </div>`; }).join('');
 }
-function showTab(t){ $('sheet').querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===t))); $('sheet').querySelectorAll('[data-tp]').forEach(p=>p.hidden=p.dataset.tp!==t); }
-$('sheet').querySelector('.tabs').addEventListener('click',ev=>{ const b=ev.target.closest('[data-tab]'); if(b) showTab(b.dataset.tab); });
+function showTab(t){ $('sheet').querySelectorAll('[data-acc]').forEach(b=>b.setAttribute('aria-expanded',String(b.dataset.acc===t))); $('sheet').querySelectorAll('[data-tp]').forEach(p=>p.hidden=p.dataset.tp!==t); updSum(); }
+function updSum(){ const v=id=>{ const e=$(id); return e?String(e.value||'').trim():''; }, set=(k,t)=>{ const e=$('sheet').querySelector(`[data-sum="${k}"]`); if(e) e.textContent=t; };
+  set('det',[v('fClient'),v('fProject')].filter(Boolean).join(' · '));
+  set('money',[v('fRate')?'יומית ₪'+Number(v('fRate')).toLocaleString('he-IL'):'',$('payTotal')&&$('payTotal').textContent!=='—'?'סה״כ '+$('payTotal').textContent:''].filter(Boolean).join(' · '));
+  set('hours',v('fStart')&&v('fEnd')?v('fStart')+'–'+v('fEnd'):v('fStart')?'מ-'+v('fStart'):'');
+  const st=[$('fCanc')&&$('fCanc').checked?'בוטל':'',$('fPaid')&&$('fPaid').checked?'שולם':$('fInv')&&$('fInv').checked?'ממתין לתשלום':''].filter(Boolean).join(' · '); set('pay',st); }
+$('sheet').addEventListener('click',ev=>{ const b=ev.target.closest('[data-acc]'); if(!b) return; showTab(b.getAttribute('aria-expanded')==='true'?'':b.dataset.acc); });
+$('sheet').addEventListener('input',()=>setTimeout(updSum,0)); $('sheet').addEventListener('change',()=>setTimeout(updSum,0));
 $('addItem').onclick=()=>{ sheetItems.push({name:'',qty:1,price:'',disc:''}); renderItems(); const ins=$('itemList').querySelectorAll('[data-f="name"]'); ins[ins.length-1].focus(); };
 $('itemList').addEventListener('input',ev=>{ const t=ev.target, n=t.dataset.n; if(n==null) return; sheetItems[n][t.dataset.f]=t.value; $('lt'+n).textContent=itemTotalText(sheetItems[n]); if(t.dataset.f==='disc'){ const b=$('itemList').querySelector(`[data-free="${n}"]`); b.setAttribute('aria-pressed',String(Number(t.value)===100)); } updHours(); });
 $('itemList').addEventListener('click',ev=>{ const b=ev.target.closest('button'); if(!b) return;
