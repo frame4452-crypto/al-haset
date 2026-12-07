@@ -1,0 +1,200 @@
+import re, sys
+P = '/home/claude/al-haset-repo/index.html'
+s = open(P, encoding='utf-8').read()
+
+def rep(old, new, count=1):
+    global s
+    n = s.count(old)
+    if n != count:
+        sys.exit(f'expected {count} got {n}: {old[:80]!r}')
+    s = s.replace(old, new)
+
+def rep_re(pat, new, count=1):
+    global s
+    s2, n = re.subn(pat, new, s)
+    if n != count:
+        sys.exit(f'regex expected {count} got {n}: {pat[:80]!r}')
+    s = s2
+
+# load the ACT module before the app
+rep('<script src="fb-shim.js"></script>', '<script src="fb-shim.js"></script>\n<script src="act.js"></script>')
+
+# ---------- day sheet UI ----------
+rep('''    <label for="fRate">תעריף יומי ל-11 שעות (₪)''',
+'''    <label for="fType">סוג ההפקה
+      <select id="fType"><option value="drama">דרמה וקולנוע (10.5 שעות)</option><option value="docu">דוקו (11 שעות)</option><option value="ad">פרסומת / פרומו (12 שעות)</option></select>
+    </label>
+    <label class="check" id="wOneDay" for="fOneDay"><input type="checkbox" id="fOneDay"><span>הפקה חד־יומית (לא פרסומת)</span></label>
+    <label for="fRate"><span id="fRateLbl">תעריף יומי (₪)</span>''')
+rep('''<div class="calcline">שעות נוספות ולילה מחושבים לפי טבלת אקט: נוספות 125% עד 400%, לילה +20%</div>''',
+'''<div class="calcline" id="actLine"></div>
+    <label class="check" id="wExc" for="fExc" hidden><input type="checkbox" id="fExc"><span>יום חריגה מאושר באקט: שעה 13 ב־200%</span></label>''')
+
+# ---------- calcPay: rules by production type ----------
+rep('''function calcPay(e){
+  const rate0=Number(e.dayRate)||0; if(!rate0) return null;''',
+'''function keyFor(e){ if(e&&e.date) return e.date; for(const k in days) if(days[k]===e) return k; return editingKey||keyOf(todayDate()); }
+// how many times (in the last 20 drama shoot days with this client, this day included) the day ran past 12 hours
+function ot12Count(k,e){
+  if(ACT.typeOf(e.ptype)!=='drama') return 1;
+  const cl=(e.client||'').trim(); const prev=Object.keys(days).filter(x=>x<k&&ACT.typeOf(days[x].ptype)==='drama'&&(days[x].client||'').trim()===cl&&!days[x].cancelled).sort().slice(-19);
+  return prev.filter(x=>minutesOf(days[x])>720).length+(minutesOf(e)>720?1:0) || 1;
+}
+function calcPay(e){
+  const rate0=Number(e.dayRate)||0; if(!rate0) return null;
+  const ptype=ACT.typeOf(e.ptype), T=ACT.TYPES[ptype], DM=T.dayMin, dk=keyFor(e), actx={n:Number(e.ot12n)||1,exc:!!e.actExc};''')
+rep('''  const mins=minutesOf(e), hourly=rate/11;
+  const can75=mins>0&&mins<=360, use75=can75&&!!e.is75;''',
+'''  const mins=minutesOf(e), hourly=rate/(DM/60);
+  const can75=false, use75=false;''')
+rep('''  const otMin=Math.max(0,mins-660), q=Math.round(otMin/15);''',
+'''  const otMin=Math.max(0,mins-DM), q=T.round==='up'?Math.ceil(otMin/15):Math.round(otMin/15);''')
+rep('''  else while(left>0){ const m=i<6?OT_MULTS[i]:4; const take=i<6?Math.min(4,left):left; tiers.push({i,m,q:take,amt:hourly/4*m*take}); left-=take; i++; }''',
+'''  else for(let j=0;j<q;j++){ const t=DM+j*15, m=ACT.multAt(ptype,t,actx), last=tiers[tiers.length-1];
+    if(last&&last.m===m){ last.q++; last.t1=t+15; } else tiers.push({i:tiers.length,m,q:1,t0:t,t1:t+15}); }
+  for(const t of tiers){ t.amt=hourly/4*t.m*t.q; t.label=ptype==='docu'&&t.m<4?`שעה נוספת ${OT_NAMES[[1.25,1.5,2,2.5,3,3.5].indexOf(t.m)]}`:ptype==='docu'?'מהשעה הנוספת השביעית':ACT.hourLabel(ptype,t.t0,t.t1); }''')
+# night by type
+rep('''  if(mins){
+    const [sh,sm]=e.start.split(':').map(Number), s0=sh*60+sm;''',
+'''  let nightHrs=0, nightAd=false;
+  if(mins&&ptype==='ad'){
+    const [sh,sm]=e.start.split(':').map(Number), s0=sh*60+sm;
+    if(s0+mins>1440||s0<300){ nightAd=true; night=rate*0.2; }
+  } else if(mins&&ptype==='drama'){
+    const [sh,sm]=e.start.split(':').map(Number), s0=sh*60+sm, ns=ACT.isSummer(dk)?1320:1200;
+    const isN=t=>{ if(s0>=ns) return true; if(s0<300) return s0+t<300; return s0+t>=ns; };
+    let nm=0; for(let t=0;t<mins;t++) if(isN(t)) nm++;
+    nightHrs=Math.ceil(nm/60); night=hourly*0.2*nightHrs;
+  } else if(mins){
+    const [sh,sm]=e.start.split(':').map(Number), s0=sh*60+sm;''')
+rep('''  return {otWaived,discShek:R(discShek),''', '''  return {ptype,dayH:DM/60,nightHrs,nightAd,roundUp:T.round==='up',otWaived,discShek:R(discShek),''')
+
+# ---------- sheet: display ----------
+rep('''h+=`<div class="r"><span>${c.use75?'75% מיום עבודה':'יום עבודה (11 שעות)'}''', '''h+=`<div class="r"><span>${c.use75?'75% מיום עבודה':`יום עבודה (${c.dayH} שעות · ${ACT.TYPES[c.ptype].label})`}''')
+rep('''    const name=t.i<0?'שעות נוספות (אחוז קבוע)':t.i<6?`שעה נוספת ${OT_NAMES[t.i]}`:'מהשעה הנוספת השביעית';''', '''    const name=t.label;''')
+rep('''  if(c.night) h+=`<div class="r"><span>תוספת לילה 20% <small>· ${hm((c.nightReg+c.nightOt)*15)} שעות לילה''',
+'''  if(c.night&&c.nightAd) h+=`<div class="r"><span>עבודה אחרי חצות <small>· 20% מהיומית</small></span><span>${money(c.night)}</span></div>`;
+  else if(c.night&&c.ptype==='drama') h+=`<div class="r"><span>תוספת לילה 20% <small>· ${c.nightHrs} שעות (כל שעה שהתחילה)</small></span><span>${money(c.night)}</span></div>`;
+  else if(c.night) h+=`<div class="r"><span>תוספת לילה 20% <small>· ${hm((c.nightReg+c.nightOt)*15)} שעות לילה''')
+rep('''  if(c.otMin) notes.push(`${hm(c.otMin)} שעות נוספות, מעוגלות לרבע השעה הקרוב: ${hm(c.q*15)}.`);''',
+'''  if(c.otMin) notes.push(`${hm(c.otMin)} שעות נוספות, ${c.roundUp?'מעוגלות כלפי מעלה לרבע שעה':'מעוגלות לרבע השעה הקרוב'}: ${hm(c.q*15)}.`);''')
+# PDF
+rep('''  row(c.use75?'יום עבודה קצר (75%)':'יום עבודה (11 שעות)',''', '''  row(c.use75?'יום עבודה קצר (75%)':`יום עבודה (${c.dayH} שעות)`,''')
+rep('''  for(const t of c.tiers){ const name=t.i<0?'שעות נוספות':t.i<6?`שעה נוספת ${OT_NAMES[t.i]}`:'שעות נוספות מהשעה השביעית'; row(name,''', '''  for(const t of c.tiers){ const name=t.label; row(name,''')
+rep('''  if(c.night) row('תוספת לילה',`20% · ${hm((c.nightReg+c.nightOt)*15)} שעות`,money(c.night));''',
+'''  if(c.night) row(c.nightAd?'עבודה אחרי חצות':'תוספת לילה',c.nightAd?'20% מהיומית':c.ptype==='drama'?`20% · ${c.nightHrs} שעות`:`20% · ${hm((c.nightReg+c.nightOt)*15)} שעות`,money(c.night));''')
+
+# ---------- sheet: fields in / out ----------
+rep('''$('w75').hidden=!(mins>0&&mins<=360);''', '''$('w75').hidden=true; updAct(e);''')
+rep('''otMode:$('fOtMode').value,otFlat:$('fOtFlat').value};
+  const mins=minutesOf(e);''', '''otMode:$('fOtMode').value,otFlat:$('fOtFlat').value,...curAct()};
+  const mins=minutesOf(e);''')
+rep('''otMode:$('fOtMode').value,otFlat:$('fOtFlat').value}; }''', '''otMode:$('fOtMode').value,otFlat:$('fOtFlat').value,...curAct()}; }''')
+rep('''  const c=calcPay(entry); entry.pay=c?c.total:'';''',
+'''  Object.assign(entry,curAct()); entry.date=k; entry.ot12n=ot12Count(k,entry);
+  const c=calcPay(entry); entry.pay=c?c.total:'';''')
+# helpers, placed before updHours
+rep('''function updHours(){''', '''function defType(client){
+  const le=lastEntryFor(client); if(le&&le.e.ptype) return ACT.typeOf(le.e.ptype);
+  let best=null; for(const k in days) if(days[k].ptype&&(!best||k>best)) best=k; return best?ACT.typeOf(days[best].ptype):'drama';
+}
+function curAct(){ const k=editingKey||keyOf(todayDate()); const o={ptype:$('fType').value,oneDay:$('fOneDay').checked,actExc:$('fExc').checked,date:k,client:$('fClient').value.trim()}; o.ot12n=0; return o; }
+function updAct(e){
+  const T=ACT.TYPES[ACT.typeOf(e.ptype)];
+  $('wOneDay').hidden=e.ptype==='ad';
+  $('fRateLbl').textContent=`תעריף יומי ל־${T.dayMin/60} שעות (₪)`;
+  const mins=minutesOf(e);
+  $('wExc').hidden=!(e.ptype==='drama'&&mins>720);
+  const n=e.ptype==='drama'&&mins>720?ot12Count(editingKey||keyOf(todayDate()),e):0;
+  $('actLine').textContent= e.ptype==='drama' ? `לפי אקט: נוספות 150% עד 12 שעות, ומעבר לזה לפי מספר החריגות${n?` (זו חריגה מספר ${Math.min(n,4)}${n>4?'+':''} ב־20 ימי צילום)`:''}. לילה +20% מ־${ACT.isSummer(editingKey)?'22:00':'20:00'}.`
+    : e.ptype==='ad' ? 'לפי אקט: שעות 13–14 ב־150%, 15 ב־200%, 16–17 ב־250%, 18 ב־300%, מ־19 ב־350%. אחרי חצות +20% מהיומית.'
+    : 'לפי אקט: נוספות 125% עד 400%, לילה +20%.';
+  if(!$('rateErr').hidden) showRateErr(rateBad());
+}
+function updHours(){''')
+# ot12n must be live in the sheet too
+rep('''const o={ptype:$('fType').value,oneDay:$('fOneDay').checked,actExc:$('fExc').checked,date:k,client:$('fClient').value.trim()}; o.ot12n=0; return o; }''',
+'''const o={ptype:$('fType').value,oneDay:$('fOneDay').checked,actExc:$('fExc').checked,date:k}; return o; }''')
+rep('''  const c=calcPay(e), box=$('calcBox');''', '''  e.client=$('fClient').value.trim(); e.ot12n=ot12Count(editingKey||keyOf(todayDate()),e);
+  const c=calcPay(e), box=$('calcBox');''')
+
+# open sheet: fill the fields
+rep('''  $('fKm').value=e.km??''; $('fToll').value=e.toll??''; $('fPark').value=e.park??'';''',
+'''  typeTouched=false; $('fType').value=e.ptype?ACT.typeOf(e.ptype):(days[k]&&days[k].dayRate?'docu':defType(e.client)); $('fOneDay').checked=!!e.oneDay; $('fExc').checked=!!e.actExc;
+  $('fKm').value=e.km??''; $('fToll').value=e.toll??''; $('fPark').value=e.park??'';''')
+# listeners
+rep('''$('f75').addEventListener('change',updHours); $('fTrav').addEventListener('change',updHours);''',
+'''$('f75').addEventListener('change',updHours); $('fTrav').addEventListener('change',updHours);
+let typeTouched=false; $('fType').addEventListener('change',()=>{ typeTouched=true; });
+for(const id of ['fType','fOneDay','fExc']) $(id).addEventListener('change',()=>{ updHours(); showRateErr(rateBad()); });''')
+# when a new day gets a client, take that client's production type
+rep('''  const b=lastRateFor($('fClient').value);
+  $('rateHint').textContent='';''', '''  if(!typeTouched&&(!days[editingKey]||!days[editingKey].dayRate)){ const t=defType($('fClient').value); if($('fType').value!==t){ $('fType').value=t; updHours(); } }
+  const b=lastRateFor($('fClient').value);
+  $('rateHint').textContent='';''')
+
+# ---------- minimum daily rate by role (full block; a discount line is still allowed) ----------
+rep('''const minRate=()=>Number(window.__minRate)||0;''',
+'''const minRate=()=>ACT.minRate(window.__role,$('fOneDay').checked,$('fType').value);''')
+rep_re(r"function showRateErr\(on\)\{ const el=\$\('rateErr'\); el\.textContent=on\?\(minRate\(\)\?'[^']*'\+minRate\(\)\.toLocaleString\('he-IL'\)",
+"function showRateErr(on){ const el=$('rateErr'); el.textContent=on?(minRate()?'היומית לפי אקט ל'+((ACT.ROLE[window.__role]||{}).label||'תפקיד שלך')+' היא לפחות ₪'+minRate().toLocaleString('he-IL')+'. אפשר לתת הנחה בשורת ההנחה'")
+rep('''window.__minRate=MIN_ROLES[S.settings.role]?1500:0;''', '''window.__role=S.settings.role||'';''')
+
+# ---------- roles: the full ACT list ----------
+rep('''const ROLES=[['photo','צלם'],['light','תאורן'],['sound','סאונדמן'],['prod','עוזר הפקה'],['makeup','איפור'],['other','אחר']];''',
+'''const ROLES=ACT.flat();''')
+rep('''||(S.settings.setupDone&&S.settings.role)||''', '''||(S.settings.setupDone&&ACT.has(S.settings.role))||''')
+rep('''<div class="seg2" id="wzRole" style="flex-wrap:wrap">'+ROLES.map(r=>'<button type="button" data-r="'+r[0]+'" aria-pressed="false" style="flex:1 1 30%">'+r[1]+'</button>').join('')+'</div></div>''',
+'''<select id="wzRole" aria-label="התפקיד שלי"><option value="">בחרו תפקיד…</option>'+ACT.optionsHtml('')+'</select><small style="display:block;margin-top:6px">היומית המינימלית נקבעת לפי טבלת השכר של אקט</small></div>''')
+rep('''  w.querySelector('#wzRole').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(!b)return;role=b.dataset.r;w.querySelectorAll('#wzRole button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))});''',
+'''  w.querySelector('#wzRole').addEventListener('change',e=>{role=e.target.value});''')
+rep('''w.querySelector('#wzT').nextElementSibling.textContent='מה התפקיד שלך בצילומים? זה קובע את התעריף היומי המינימלי.';''',
+'''w.querySelector('#wzT').nextElementSibling.textContent='עדכנו את התפקיד שלכם לפי טבלת אקט. הוא קובע את היומית המינימלית.';''')
+
+# ---------- live meter ----------
+rep('''function liveCalc(e,el){
+  const rate0=Number(e.dayRate)||0, pct=e.discType==='pct'?Math.min(100,Math.max(0,Number(e.disc)||0)):(rate0?Math.min(rate0,Math.max(0,Number(e.disc)||0))/rate0*100:0), rate=rate0*(1-pct/100), hourly=rate/11, perSec=hourly/3600, npct=0.2;
+  const [sh,sm]=e.start.split(':').map(Number), s0=sh*60+sm;
+  const isNight=t=>{ if(s0>=1200||s0<240) return true; const a=s0+t; if(s0<360) return a<360||a>=1200; return a>=1200; };
+  const multAt=t=>{ const i=Math.floor((t-660)/60); return i<6?OT_MULTS[i]:4; };
+  let ot=0, night=0;
+  for(let t=0;t*60<el;t++){ const secs=Math.min(60,el-t*60); if(t>=660) ot+=perSec*multAt(t)*secs; if(isNight(t)) night+=perSec*npct*secs; }
+  const tNow=Math.floor(el/60), inOt=el>=39600, nightNow=isNight(tNow);
+  const perHour=(inOt?hourly*multAt(tNow):0)+(nightNow?hourly*npct:0);
+  return {rate,total:rate+ot+night,ot,night,inOt,mult:inOt?multAt(tNow):0,perHour,nightNow,hourly};
+}''',
+'''function liveCalc(e,el){
+  const ptype=ACT.typeOf(e.ptype), T=ACT.TYPES[ptype], DM=T.dayMin, k=e.date||keyOf(todayDate());
+  const rate0=Number(e.dayRate)||0, pct=e.discType==='pct'?Math.min(100,Math.max(0,Number(e.disc)||0)):(rate0?Math.min(rate0,Math.max(0,Number(e.disc)||0))/rate0*100:0), rate=rate0*(1-pct/100), hourly=rate/(DM/60), perSec=hourly/3600, npct=0.2;
+  const [sh,sm]=e.start.split(':').map(Number), s0=sh*60+sm;
+  const actx={n:ot12Count(k,{...e,end:''})+(el>43200?1:0),exc:!!e.actExc};
+  const ns=ptype==='drama'?(ACT.isSummer(k)?1320:1200):1200;
+  const isNight= ptype==='drama' ? (t=>{ if(s0>=ns) return true; if(s0<300) return s0+t<300; return s0+t>=ns; })
+    : ptype==='ad' ? (t=>{ const a=(s0+t)%1440; return s0+t>=1440||a<300; })
+    : (t=>{ if(s0>=1200||s0<240) return true; const a=s0+t; if(s0<360) return a<360||a>=1200; return a>=1200; });
+  const multAt=t=>ACT.multAt(ptype,t,actx);
+  let ot=0, night=0, adNight=false;
+  for(let t=0;t*60<el;t++){ const secs=Math.min(60,el-t*60); if(t>=DM) ot+=perSec*multAt(t)*secs;
+    if(ptype==='ad'){ if(isNight(t)) adNight=true; } else if(isNight(t)) night+=perSec*npct*secs; }
+  if(adNight) night=rate*0.2;
+  const tNow=Math.floor(el/60), daySec=DM*60, inOt=el>=daySec, nightNow=ptype!=='ad'&&isNight(tNow);
+  const perHour=(inOt?hourly*multAt(tNow):0)+(nightNow?hourly*npct:0);
+  let nextSec=0,nextM=0; if(inOt){ const m0=multAt(tNow); for(let t=tNow+1;t<tNow+600;t++){ const m=multAt(t); if(m!==m0){ nextSec=t*60-el; nextM=m; break; } } }
+  return {rate,total:rate+ot+night,ot,night,inOt,mult:inOt?multAt(tNow):0,perHour,nightNow,hourly,daySec,roundUp:T.round==='up',nextSec,nextM};
+}''')
+rep('''  if(c.inOt){ const otSec=el-39600, inQ=otSec%900;
+    q = inQ<480 ?''', '''  if(c.inOt){ const otSec=el-c.daySec, inQ=otSec%900;
+    q = !c.roundUp&&inQ<480 ?''')
+rep_re(r"const i=Math\.floor\(otSec/3600\); if\(i<6\)\{ const nextM=i<5\?OT_MULTS\[i\+1\]:4; q\+=`<div class=\"lv-row\"><span>בעוד \$\{mmss\(3600-otSec%3600\)\} עוברים ל-\$\{Math\.round\(nextM\*100\)\}%</span></div>`; \}",
+"if(c.nextSec){ q+=`<div class=\"lv-row\"><span>בעוד ${mmss(c.nextSec)} עוברים ל-${Math.round(c.nextM*100)}%</span></div>`; }")
+rep('''<b>${mmss(39600-el)}</b>''', '''<b>${mmss(c.daySec-el)}</b>''')
+rep("""tdHM(39600-el)""", """tdHM(((ACT.TYPES[ACT.typeOf(e.ptype)]||{}).dayMin||660)*60-el)""")
+
+open(P, 'w', encoding='utf-8').write(s)
+print('patched OK')
+s = open(P, encoding='utf-8').read()
+rep("""    saveDay(k,{...(prev||{}),start:t,end:''});""", """    saveDay(k,{...(prev||{}),start:t,end:'',date:k,ptype:(prev&&prev.ptype)||defType(prev&&prev.client)});""")
+rep("""    saveDay(open,{...prev,end:t});""", """    saveDay(open,{...prev,end:t,date:open,ot12n:ot12Count(open,{...prev,end:t})});""")
+rep("""  const c=liveCalc({...e,dayRate:rate},el);""", """  const c=liveCalc({...e,date:k,dayRate:rate},el);""")
+open(P, 'w', encoding='utf-8').write(s)
+print('patched 2 OK')

@@ -538,6 +538,7 @@ main{gap:10px}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="fb-shim.js"></script>
+<script src="act.js"></script>
 <style>
 #loginScreen{position:fixed;inset:0;z-index:9999;background:linear-gradient(160deg,#F7941D 0%,#EE5A3C 55%,#C8234E 100%);display:flex;align-items:center;justify-content:center;padding:24px;font-family:'Rubik','Assistant',system-ui,sans-serif;direction:rtl}
 #loginScreen .lg-card{background:#fff;border-radius:24px;padding:32px 24px;max-width:380px;width:100%;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.18)}
@@ -1039,12 +1040,17 @@ input,textarea,select{border-color:var(--line);border-radius:12px;background:#F6
     </div>
     <div class="calcline" id="hoursLine"></div>
     <label for="fTrav">זמן נסיעה ביום (הלוך וחזור יחד)<select id="fTrav"></select></label>
-    <label for="fRate">תעריף יומי ל-11 שעות (₪)
+    <label for="fType">סוג ההפקה
+      <select id="fType"><option value="drama">דרמה וקולנוע (10.5 שעות)</option><option value="docu">דוקו (11 שעות)</option><option value="ad">פרסומת / פרומו (12 שעות)</option></select>
+    </label>
+    <label class="check" id="wOneDay" for="fOneDay"><input type="checkbox" id="fOneDay"><span>הפקה חד־יומית (לא פרסומת)</span></label>
+    <label for="fRate"><span id="fRateLbl">תעריף יומי (₪)</span>
       <input id="fRate" type="number" inputmode="decimal" min="0" step="any" placeholder="סכום ליום מלא" aria-describedby="rateErr">
     </label>
     <div id="rateErr" role="alert" style="color:#CF2F57;font-weight:700;font-size:14px;margin-top:-4px" hidden></div>
     <div class="calcline" id="rateHint"></div>
-    <div class="calcline">שעות נוספות ולילה מחושבים לפי טבלת אקט: נוספות 125% עד 400%, לילה +20%</div>
+    <div class="calcline" id="actLine"></div>
+    <label class="check" id="wExc" for="fExc" hidden><input type="checkbox" id="fExc"><span>יום חריגה מאושר באקט: שעה 13 ב־200%</span></label>
     <div class="field" hidden style="display:none"><span id="otLbl">חישוב שעות נוספות</span>
       <select id="fOtMode" aria-labelledby="otLbl"><option value="tiered">מדורג (125% עד 400%)</option><option value="flat">אחוז קבוע לכל שעה</option></select>
       <label for="fOtFlat" id="otFlatWrap" class="otflat" hidden>כמה אחוז לכל שעה נוספת?
@@ -1230,22 +1236,32 @@ function minutesOf(e){
 }
 const OT_MULTS=[1.25,1.5,2,2.5,3,3.5]; // hours 1-6 beyond 11; from the 7th hour on: 4
 function travelMin(e){ return e.travel!=null&&e.travel!=='' ? Number(e.travel)||0 : (Number(e.travelTo)||0)+(Number(e.travelBack)||0); }
+function keyFor(e){ if(e&&e.date) return e.date; for(const k in days) if(days[k]===e) return k; return editingKey||keyOf(todayDate()); }
+// how many times (in the last 20 drama shoot days with this client, this day included) the day ran past 12 hours
+function ot12Count(k,e){
+  if(ACT.typeOf(e.ptype)!=='drama') return 1;
+  const cl=(e.client||'').trim(); const prev=Object.keys(days).filter(x=>x<k&&ACT.typeOf(days[x].ptype)==='drama'&&(days[x].client||'').trim()===cl&&!days[x].cancelled).sort().slice(-19);
+  return prev.filter(x=>minutesOf(days[x])>720).length+(minutesOf(e)>720?1:0) || 1;
+}
 function calcPay(e){
   const rate0=Number(e.dayRate)||0; if(!rate0) return null;
+  const ptype=ACT.typeOf(e.ptype), T=ACT.TYPES[ptype], DM=T.dayMin, dk=keyFor(e), actx={n:Number(e.ot12n)||1,exc:!!e.actExc};
   // a % discount lowers the basic day rate; overtime, night and travel time are then calculated from the discounted rate
   // a ₪ discount also lowers the day rate (turned into the matching %), so overtime, night and travel are calculated after it
   const discShek=e.discType==='pct'? 0 : Math.min(rate0,Math.max(0,Number(e.disc)||0));
   const pct=e.discType==='pct'? Math.min(100,Math.max(0,Number(e.disc)||0)) : discShek/rate0*100;
   const rate=rate0*(1-pct/100), pctDisc=rate0-rate;
-  const mins=minutesOf(e), hourly=rate/11;
-  const can75=mins>0&&mins<=360, use75=can75&&!!e.is75;
+  const mins=minutesOf(e), hourly=rate/(DM/60);
+  const can75=false, use75=false;
   const base=use75? rate*0.75 : rate;
-  const otMin=Math.max(0,mins-660), q=Math.round(otMin/15);
+  const otMin=Math.max(0,mins-DM), q=T.round==='up'?Math.ceil(otMin/15):Math.round(otMin/15);
   const tiers=[]; let left=q, i=0;
   const flat = 0; // ACT table only
   const multAt = ti => flat ? flat : (ti<6?OT_MULTS[ti]:4);
   if(flat){ if(q) tiers.push({i:-1,m:flat,q,amt:hourly/4*flat*q}); }
-  else while(left>0){ const m=i<6?OT_MULTS[i]:4; const take=i<6?Math.min(4,left):left; tiers.push({i,m,q:take,amt:hourly/4*m*take}); left-=take; i++; }
+  else for(let j=0;j<q;j++){ const t=DM+j*15, m=ACT.multAt(ptype,t,actx), last=tiers[tiers.length-1];
+    if(last&&last.m===m){ last.q++; last.t1=t+15; } else tiers.push({i:tiers.length,m,q:1,t0:t,t1:t+15}); }
+  for(const t of tiers){ t.amt=hourly/4*t.m*t.q; t.label=ptype==='docu'&&t.m<4?`שעה נוספת ${OT_NAMES[[1.25,1.5,2,2.5,3,3.5].indexOf(t.m)]}`:ptype==='docu'?'מהשעה הנוספת השביעית':ACT.hourLabel(ptype,t.t0,t.t1); }
   const ot=tiers.reduce((a,t)=>a+t.amt,0);
   const equip=Number(e.equip)||0, misc=Number(e.misc)||0;
   const kmAmt=(Number(e.km)||0)*(Number(e.kmRate)||0), toll=Number(e.toll)||0, park=Number(e.park)||0;
@@ -1253,7 +1269,16 @@ function calcPay(e){
   //  start 20:00-04:00 -> the whole shoot is night; start 04:00-06:00 -> night until 06:00 (and again from 20:00);
   //  start 06:00-20:00 -> night from 20:00 until the end, even past 06:00 the next morning.
   let nightReg=0, nightOtQ=[], night=0;
-  if(mins){
+  let nightHrs=0, nightAd=false;
+  if(mins&&ptype==='ad'){
+    const [sh,sm]=e.start.split(':').map(Number), s0=sh*60+sm;
+    if(s0+mins>1440||s0<300){ nightAd=true; night=rate*0.2; }
+  } else if(mins&&ptype==='drama'){
+    const [sh,sm]=e.start.split(':').map(Number), s0=sh*60+sm, ns=ACT.isSummer(dk)?1320:1200;
+    const isN=t=>{ if(s0>=ns) return true; if(s0<300) return s0+t<300; return s0+t>=ns; };
+    let nm=0; for(let t=0;t<mins;t++) if(isN(t)) nm++;
+    nightHrs=Math.ceil(nm/60); night=hourly*0.2*nightHrs;
+  } else if(mins){
     const [sh,sm]=e.start.split(':').map(Number), s0=sh*60+sm;
     const isNight=t=>{ if(s0>=1200||s0<240) return true; const a=s0+t; if(s0<360) return a<360||a>=1200; return a>=1200; };
     let nm=0; for(let t=0;t<Math.min(mins,660);t++) if(isNight(t)) nm++;
@@ -1278,7 +1303,7 @@ function calcPay(e){
   const rSub=rBase+rOt+rNight+rTrav.amt+rKm+rToll+rPark+rEquip+rMisc+rItemsAmt;
   let otWaived=0;
   if(flat){ const full=calcPay({...e,otMode:'tiered'}); otWaived=(full.ot+full.night)-(rOt+rNight); }
-  return {otWaived,discShek:R(discShek),rate0:R(rate0),pct,pctDisc:R(rate0)-R(rate),rate:R(rate),hourly,mins,can75,use75,base:rBase,otMin,q,tiers:rTiers,ot:rOt,trav:rTrav,travelSum:rTrav.amt,nightReg,nightOt:nightOtQ.length,night:rNight,kmAmt:rKm,toll:rToll,park:rPark,equip:rEquip,misc:rMisc,items:rItems,itemsAmt:rItemsAmt,itemsSaved:rItemsSaved,sub:rSub,disc:rDisc,total:rSub-rDisc};
+  return {ptype,dayH:DM/60,nightHrs,nightAd,roundUp:T.round==='up',otWaived,discShek:R(discShek),rate0:R(rate0),pct,pctDisc:R(rate0)-R(rate),rate:R(rate),hourly,mins,can75,use75,base:rBase,otMin,q,tiers:rTiers,ot:rOt,trav:rTrav,travelSum:rTrav.amt,nightReg,nightOt:nightOtQ.length,night:rNight,kmAmt:rKm,toll:rToll,park:rPark,equip:rEquip,misc:rMisc,items:rItems,itemsAmt:rItemsAmt,itemsSaved:rItemsSaved,sub:rSub,disc:rDisc,total:rSub-rDisc};
 }
 function totalsFor(r){
   let inc=0,hrs=0,n=0;
@@ -1427,6 +1452,7 @@ function openDay(k){ try{showRateErr(false)}catch(_){}
   $('shWhen').textContent=`${gregLabel(dt)} · ${hebLabel(h)}`;
   $('shHol').hidden=!hol; $('shHol').textContent=hol;
   $('fProject').value=e.project||''; $('fClient').value=e.client||''; $('fPlace').value=e.place||''; $('fNotes').value=e.notes||''; $('fStart').value=e.start||''; $('fEnd').value=e.end||''; $('fRate').value=e.dayRate??''; $('f75').checked=!!e.is75; $('fTrav').value=String(Math.min(480,Math.round(travelMin(e)/5)*5));
+  typeTouched=false; $('fType').value=e.ptype?ACT.typeOf(e.ptype):(days[k]&&days[k].dayRate?'docu':defType(e.client)); $('fOneDay').checked=!!e.oneDay; $('fExc').checked=!!e.actExc;
   $('fKm').value=e.km??''; $('fToll').value=e.toll??''; $('fPark').value=e.park??'';
   $('fOdo1').value=e.odoStart??''; $('fOdo2').value=e.odoEnd??''; updOdo(false);
   $('fKmRate').value = e.kmRate!=null&&e.kmRate!=='' ? e.kmRate : (lastKmRate()??'');
@@ -1455,23 +1481,43 @@ const money=v=>'₪'+new Intl.NumberFormat('he-IL',{maximumFractionDigits:0}).fo
 const hm=m=>`${Math.floor(m/60)}:${String(m%60).padStart(2,'0')}`;
 let mergeOtPref=false; try{ mergeOtPref=localStorage.getItem('mergeOt')==='1'; }catch(_){}
 const OT_NAMES=['ראשונה','שנייה','שלישית','רביעית','חמישית','שישית'];
+function defType(client){
+  const le=lastEntryFor(client); if(le&&le.e.ptype) return ACT.typeOf(le.e.ptype);
+  let best=null; for(const k in days) if(days[k].ptype&&(!best||k>best)) best=k; return best?ACT.typeOf(days[best].ptype):'drama';
+}
+function curAct(){ const k=editingKey||keyOf(todayDate()); const o={ptype:$('fType').value,oneDay:$('fOneDay').checked,actExc:$('fExc').checked,date:k}; return o; }
+function updAct(e){
+  const T=ACT.TYPES[ACT.typeOf(e.ptype)];
+  $('wOneDay').hidden=e.ptype==='ad';
+  $('fRateLbl').textContent=`תעריף יומי ל־${T.dayMin/60} שעות (₪)`;
+  const mins=minutesOf(e);
+  $('wExc').hidden=!(e.ptype==='drama'&&mins>720);
+  const n=e.ptype==='drama'&&mins>720?ot12Count(editingKey||keyOf(todayDate()),e):0;
+  $('actLine').textContent= e.ptype==='drama' ? `לפי אקט: נוספות 150% עד 12 שעות, ומעבר לזה לפי מספר החריגות${n?` (זו חריגה מספר ${Math.min(n,4)}${n>4?'+':''} ב־20 ימי צילום)`:''}. לילה +20% מ־${ACT.isSummer(editingKey)?'22:00':'20:00'}.`
+    : e.ptype==='ad' ? 'לפי אקט: שעות 13–14 ב־150%, 15 ב־200%, 16–17 ב־250%, 18 ב־300%, מ־19 ב־350%. אחרי חצות +20% מהיומית.'
+    : 'לפי אקט: נוספות 125% עד 400%, לילה +20%.';
+  if(!$('rateErr').hidden) showRateErr(rateBad());
+}
 function updHours(){
-  const e={start:$('fStart').value,end:$('fEnd').value,dayRate:$('fRate').value,is75:$('f75').checked,travel:$('fTrav').value,km:$('fKm').value,kmRate:$('fKmRate').value,toll:$('fToll').value,park:$('fPark').value,equip:$('fEquip').value,misc:$('fMisc').value,items:curItems(),disc:$('fDisc').value,discType:discType,otMode:$('fOtMode').value,otFlat:$('fOtFlat').value};
+  const e={start:$('fStart').value,end:$('fEnd').value,dayRate:$('fRate').value,is75:$('f75').checked,travel:$('fTrav').value,km:$('fKm').value,kmRate:$('fKmRate').value,toll:$('fToll').value,park:$('fPark').value,equip:$('fEquip').value,misc:$('fMisc').value,items:curItems(),disc:$('fDisc').value,discType:discType,otMode:$('fOtMode').value,otFlat:$('fOtFlat').value,...curAct()};
   const mins=minutesOf(e);
   $('hoursLine').textContent=mins? `סה״כ ${hm(mins)} שעות`+(e.start>e.end?' (עד אחרי חצות)':'') : '';
-  $('w75').hidden=!(mins>0&&mins<=360);
+  $('w75').hidden=true; updAct(e);
+  e.client=$('fClient').value.trim(); e.ot12n=ot12Count(editingKey||keyOf(todayDate()),e);
   const c=calcPay(e), box=$('calcBox');
   $('payTotal').textContent = c ? money(c.total) : '—';
   if($('fCanc')&&$('fCanc').checked){ setTimeout(updPaid,0); }
   if(!c){box.hidden=true;return;}
   let h='';
   if(c.pct) h+=`<div class="r"><span>תעריף יומי <small>· לפני הנחה</small></span><span>${money(c.rate0)}</span></div><div class="r"><span>הנחה <small>· ${c.discShek?'מהתעריף היומי. הנוספות והלילה מחושבים אחריה':nf2.format(c.pct)+'% מהתעריף היומי'}</small></span><span>−${money(c.pctDisc)}</span></div>`;
-  h+=`<div class="r"><span>${c.use75?'75% מיום עבודה':'יום עבודה (11 שעות)'}${c.pct?' <small>· אחרי הנחה</small>':''}</span><span>${money(c.base)}</span></div>`;
+  h+=`<div class="r"><span>${c.use75?'75% מיום עבודה':`יום עבודה (${c.dayH} שעות · ${ACT.TYPES[c.ptype].label})`}${c.pct?' <small>· אחרי הנחה</small>':''}</span><span>${money(c.base)}</span></div>`;
   for(const t of c.tiers){
-    const name=t.i<0?'שעות נוספות (אחוז קבוע)':t.i<6?`שעה נוספת ${OT_NAMES[t.i]}`:'מהשעה הנוספת השביעית';
+    const name=t.label;
     h+=`<div class="r"><span>${name} <small>· ${Math.round(t.m*100)}% · ${hm(t.q*15)}</small></span><span>${money(t.amt)}</span></div>`;
   }
-  if(c.night) h+=`<div class="r"><span>תוספת לילה 20% <small>· ${hm((c.nightReg+c.nightOt)*15)} שעות לילה${c.nightOt?` (מתוכן ${hm(c.nightOt*15)} נוספות)`:''}</small></span><span>${money(c.night)}</span></div>`;
+  if(c.night&&c.nightAd) h+=`<div class="r"><span>עבודה אחרי חצות <small>· 20% מהיומית</small></span><span>${money(c.night)}</span></div>`;
+  else if(c.night&&c.ptype==='drama') h+=`<div class="r"><span>תוספת לילה 20% <small>· ${c.nightHrs} שעות (כל שעה שהתחילה)</small></span><span>${money(c.night)}</span></div>`;
+  else if(c.night) h+=`<div class="r"><span>תוספת לילה 20% <small>· ${hm((c.nightReg+c.nightOt)*15)} שעות לילה${c.nightOt?` (מתוכן ${hm(c.nightOt*15)} נוספות)`:''}</small></span><span>${money(c.night)}</span></div>`;
   {const t=c.trav; if(t.m) h+=`<div class="r"><span>נסיעה <small>· ${hm(t.m)}${t.q?` · ${hm(t.q*15)} לתשלום ב-100%`:' · עד שעתיים, ללא חיוב'}</small></span><span>${money(t.amt)}</span></div>`;}
   if(c.kmAmt) h+=`<div class="r"><span>נסיעה ${nf2.format(Number(e.km))} ק״מ <small>· ₪${nf2.format(Number(e.kmRate))} לק״מ</small></span><span>${money(c.kmAmt)}</span></div>`;
   if(c.toll) h+=`<div class="r"><span>כבישי אגרה</span><span>${money(c.toll)}</span></div>`;
@@ -1483,7 +1529,7 @@ function updHours(){
   if(c.otWaived>0) h+=`<div class="r" style="color:var(--pend)"><span>הנחה ללקוח על הנוספות <small>· לעומת החישוב המדורג, כולל הלילה</small></span><span>${money(c.otWaived)}</span></div>`;
   h+=`<div class="r tot"><span>סה״כ ליום</span><span>${money(c.total)}</span></div>`;
   const notes=[];
-  if(c.otMin) notes.push(`${hm(c.otMin)} שעות נוספות, מעוגלות לרבע השעה הקרוב: ${hm(c.q*15)}.`);
+  if(c.otMin) notes.push(`${hm(c.otMin)} שעות נוספות, ${c.roundUp?'מעוגלות כלפי מעלה לרבע שעה':'מעוגלות לרבע השעה הקרוב'}: ${hm(c.q*15)}.`);
   notes.push(`שעה יומית: ${money(c.hourly)}`);
   h+=`<div class="note">${notes.join(' ')}</div>`;
   box.innerHTML=h; box.hidden=false;
@@ -1550,7 +1596,7 @@ function updPaid(){
   $('payDet').hidden=!paid;
   if(paid){ if(!$('fPaidDate').value) $('fPaidDate').value=keyOf(todayDate()); updPayNote(); }
 }
-function formSnapshot(){ return {start:$('fStart').value,end:$('fEnd').value,dayRate:$('fRate').value,is75:$('f75').checked,travel:$('fTrav').value,km:$('fKm').value,kmRate:$('fKmRate').value,toll:$('fToll').value,park:$('fPark').value,equip:$('fEquip').value,misc:$('fMisc').value,items:curItems(),disc:$('fDisc').value,discType:discType,otMode:$('fOtMode').value,otFlat:$('fOtFlat').value}; }
+function formSnapshot(){ return {start:$('fStart').value,end:$('fEnd').value,dayRate:$('fRate').value,is75:$('f75').checked,travel:$('fTrav').value,km:$('fKm').value,kmRate:$('fKmRate').value,toll:$('fToll').value,park:$('fPark').value,equip:$('fEquip').value,misc:$('fMisc').value,items:curItems(),disc:$('fDisc').value,discType:discType,otMode:$('fOtMode').value,otFlat:$('fOtFlat').value,...curAct()}; }
 function updPayNote(){
   const e=days[editingKey]||{}; const tot=(()=>{try{const sn=formSnapshot();if($('fCanc').checked){sn.cancelled=true;sn.cancelType=$('fCancType').value;sn.cancelAmt=$('fCancAmt').value;sn.pay='';return cancFee(sn)}const c=calcPay(sn);return c?c.total:(Number(e.pay)||0)}catch(x){return Number(e.pay)||0}})();
   const a=Number($('fPaidAmt').value); const n=$('payNote');
@@ -1570,6 +1616,8 @@ $('fInv').addEventListener('change',()=>{ if(!$('fInv').checked) $('fPaid').chec
 $('fPaid').addEventListener('change',updPaid);
 for(const id of ['fStart','fEnd','fRate','f75','fTrav','fEquip','fMisc','fDisc','fKm','fKmRate','fToll','fPark']) $(id).addEventListener('input',updHours);
 $('f75').addEventListener('change',updHours); $('fTrav').addEventListener('change',updHours);
+let typeTouched=false; $('fType').addEventListener('change',()=>{ typeTouched=true; });
+for(const id of ['fType','fOneDay','fExc']) $(id).addEventListener('change',()=>{ updHours(); showRateErr(rateBad()); });
 $('fOtFlat').addEventListener('input',updHours);
 $('fOtMode').addEventListener('change',()=>{ const f=$('fOtMode').value==='flat'; $('otFlatWrap').hidden=!f; if(f&&$('fOtFlat').value==='') $('fOtFlat').value=100; updHours(); if(f) $('fOtFlat').focus(); });
 // suggest the last rate used for this client
@@ -1586,6 +1634,7 @@ function lastEntryFor(client){
 function suggestRate(){
   const le=lastEntryFor($('fClient').value), saved=days[editingKey];
   if(false){ const f=false; $('fOtMode').value=f?'flat':'tiered'; $('fOtFlat').value=f?(le.e.otFlat??''):''; $('otFlatWrap').hidden=!f; updHours(); }
+  if(!typeTouched&&(!days[editingKey]||!days[editingKey].dayRate)){ const t=defType($('fClient').value); if($('fType').value!==t){ $('fType').value=t; updHours(); } }
   const b=lastRateFor($('fClient').value);
   $('rateHint').textContent='';
   if(!b) return;
@@ -1599,16 +1648,17 @@ $('fClient').addEventListener('blur',suggestRate);
 $('scrim').addEventListener('click',ev=>{ if(ev.target===$('scrim')) closeSheet(); });
 $('cancelBtn').onclick=closeSheet;
 document.addEventListener('keydown',ev=>{ if(ev.key==='Escape'){ closeSheet(); closeTasks(); } });
-const minRate=()=>Number(window.__minRate)||0;
+const minRate=()=>ACT.minRate(window.__role,$('fOneDay').checked,$('fType').value);
 function rateBad(){ const v=$('fRate').value; if(v==='') return false; const m=minRate(); return m?!(Number(v)>=m):!(Number(v)>0); }
 window.__rateRule=()=>{ $('fRate').min=String(minRate()||0); if(!$('rateErr').hidden) showRateErr(rateBad()); };
-function showRateErr(on){ const el=$('rateErr'); el.textContent=on?(minRate()?'שים לב! התעריף היומי פחות משכר המינימום בתעשייה שעומד על ₪'+minRate().toLocaleString('he-IL'):'התעריף היומי חייב להיות גדול מ-0'):''; el.hidden=!on; $('fRate').setAttribute('aria-invalid',String(on)); $('fRate').style.borderColor=on?'#CF2F57':''; }
+function showRateErr(on){ const el=$('rateErr'); el.textContent=on?(minRate()?'היומית לפי אקט ל'+((ACT.ROLE[window.__role]||{}).label||'תפקיד שלך')+' היא לפחות ₪'+minRate().toLocaleString('he-IL')+'. אפשר לתת הנחה בשורת ההנחה':'התעריף היומי חייב להיות גדול מ-0'):''; el.hidden=!on; $('fRate').setAttribute('aria-invalid',String(on)); $('fRate').style.borderColor=on?'#CF2F57':''; }
 $('fRate').addEventListener('input',()=>{ if(!$('rateErr').hidden) showRateErr(rateBad()); });
 $('fRate').addEventListener('change',()=>showRateErr(rateBad()));
 $('sheet').addEventListener('submit',ev=>{
   ev.preventDefault(); const k=editingKey; if(!k) return;
   if(rateBad()){ showRateErr(true); $('fRate').focus(); $('fRate').scrollIntoView({block:'center'}); return; }
   const entry={docNote:docNoteCur,odoStart:num('fOdo1'),odoEnd:num('fOdo2'),project:$('fProject').value.trim(),client:$('fClient').value.trim(),place:$('fPlace').value.trim(),notes:$('fNotes').value.trim(),start:$('fStart').value,end:$('fEnd').value,dayRate:$('fRate').value===''?'':Number($('fRate').value),is75:$('f75').checked,travel:Number($('fTrav').value)||0,travelTo:0,travelBack:0,km:num('fKm'),kmRate:num('fKmRate'),toll:num('fToll'),park:num('fPark'),equip:num('fEquip'),misc:num('fMisc'),items:curItems(),disc:num('fDisc'),discType,otMode:$('fOtMode').value,otFlat:num('fOtFlat'),invoiced:$('fInv').checked,paid:$('fPaid').checked};
+  Object.assign(entry,curAct()); entry.date=k; entry.ot12n=ot12Count(k,entry);
   const c=calcPay(entry); entry.pay=c?c.total:'';
   entry.cancelled=$('fCanc').checked; entry.cancelType=entry.cancelled?$('fCancType').value:''; entry.cancelAmt=entry.cancelled&&entry.cancelType==='fixed'&&$('fCancAmt').value!==''?Number($('fCancAmt').value):'';
   if(entry.cancelled&&!(cancFee(entry)>0)){ entry.paid=false; entry.invoiced=false; }
@@ -1860,11 +1910,11 @@ async function drawReport(e,k){
   };
   if(canc){ row('דמי ביטול',e.cancelType==='fixed'?'סכום מוסכם':`${e.cancelType}% מעלות יום העבודה שתוכנן`,money(fee)); }
   else {
-  row(c.use75?'יום עבודה קצר (75%)':'יום עבודה (11 שעות)', c.pct?(c.discShek?`אחרי הנחה של ${money(c.discShek)}`:`אחרי הנחה של ${nf2.format(c.pct)}%`):'', money(c.base));
+  row(c.use75?'יום עבודה קצר (75%)':`יום עבודה (${c.dayH} שעות)`, c.pct?(c.discShek?`אחרי הנחה של ${money(c.discShek)}`:`אחרי הנחה של ${nf2.format(c.pct)}%`):'', money(c.base));
   if(mergeOtPref&&(c.tiers.length||c.night)){ const otM=c.q*15; row(c.night?'נוספות (ולילה)':'נוספות',otM?`${hm(otM)} שעות נוספות`:'',money(c.ot+c.night)); }
   else {
-  for(const t of c.tiers){ const name=t.i<0?'שעות נוספות':t.i<6?`שעה נוספת ${OT_NAMES[t.i]}`:'שעות נוספות מהשעה השביעית'; row(name,`${Math.round(t.m*100)}% · ${hm(t.q*15)}`,money(t.amt)); }
-  if(c.night) row('תוספת לילה',`20% · ${hm((c.nightReg+c.nightOt)*15)} שעות`,money(c.night));
+  for(const t of c.tiers){ const name=t.label; row(name,`${Math.round(t.m*100)}% · ${hm(t.q*15)}`,money(t.amt)); }
+  if(c.night) row(c.nightAd?'עבודה אחרי חצות':'תוספת לילה',c.nightAd?'20% מהיומית':c.ptype==='drama'?`20% · ${c.nightHrs} שעות`:`20% · ${hm((c.nightReg+c.nightOt)*15)} שעות`,money(c.night));
   }
   if(c.trav.amt) row('זמן נסיעה',`${hm(c.trav.q*15)} מעבר לשעתיים`,money(c.trav.amt));
   { const tr=c.kmAmt+c.toll+c.park; if(tr) row('נסיעות','',money(tr)); }
@@ -2010,15 +2060,23 @@ function openShift(){ for(const k of [localKey(0),localKey(-1)]){ const e=days[k
 const nf2d=new Intl.NumberFormat('he-IL',{minimumFractionDigits:2,maximumFractionDigits:2});
 const mmss=sec=>{ sec=Math.max(0,Math.floor(sec)); const h=Math.floor(sec/3600), m=Math.floor(sec%3600/60), s2=sec%60; return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s2).padStart(2,'0'); };
 function liveCalc(e,el){
-  const rate0=Number(e.dayRate)||0, pct=e.discType==='pct'?Math.min(100,Math.max(0,Number(e.disc)||0)):(rate0?Math.min(rate0,Math.max(0,Number(e.disc)||0))/rate0*100:0), rate=rate0*(1-pct/100), hourly=rate/11, perSec=hourly/3600, npct=0.2;
+  const ptype=ACT.typeOf(e.ptype), T=ACT.TYPES[ptype], DM=T.dayMin, k=e.date||keyOf(todayDate());
+  const rate0=Number(e.dayRate)||0, pct=e.discType==='pct'?Math.min(100,Math.max(0,Number(e.disc)||0)):(rate0?Math.min(rate0,Math.max(0,Number(e.disc)||0))/rate0*100:0), rate=rate0*(1-pct/100), hourly=rate/(DM/60), perSec=hourly/3600, npct=0.2;
   const [sh,sm]=e.start.split(':').map(Number), s0=sh*60+sm;
-  const isNight=t=>{ if(s0>=1200||s0<240) return true; const a=s0+t; if(s0<360) return a<360||a>=1200; return a>=1200; };
-  const multAt=t=>{ const i=Math.floor((t-660)/60); return i<6?OT_MULTS[i]:4; };
-  let ot=0, night=0;
-  for(let t=0;t*60<el;t++){ const secs=Math.min(60,el-t*60); if(t>=660) ot+=perSec*multAt(t)*secs; if(isNight(t)) night+=perSec*npct*secs; }
-  const tNow=Math.floor(el/60), inOt=el>=39600, nightNow=isNight(tNow);
+  const actx={n:ot12Count(k,{...e,end:''})+(el>43200?1:0),exc:!!e.actExc};
+  const ns=ptype==='drama'?(ACT.isSummer(k)?1320:1200):1200;
+  const isNight= ptype==='drama' ? (t=>{ if(s0>=ns) return true; if(s0<300) return s0+t<300; return s0+t>=ns; })
+    : ptype==='ad' ? (t=>{ const a=(s0+t)%1440; return s0+t>=1440||a<300; })
+    : (t=>{ if(s0>=1200||s0<240) return true; const a=s0+t; if(s0<360) return a<360||a>=1200; return a>=1200; });
+  const multAt=t=>ACT.multAt(ptype,t,actx);
+  let ot=0, night=0, adNight=false;
+  for(let t=0;t*60<el;t++){ const secs=Math.min(60,el-t*60); if(t>=DM) ot+=perSec*multAt(t)*secs;
+    if(ptype==='ad'){ if(isNight(t)) adNight=true; } else if(isNight(t)) night+=perSec*npct*secs; }
+  if(adNight) night=rate*0.2;
+  const tNow=Math.floor(el/60), daySec=DM*60, inOt=el>=daySec, nightNow=ptype!=='ad'&&isNight(tNow);
   const perHour=(inOt?hourly*multAt(tNow):0)+(nightNow?hourly*npct:0);
-  return {rate,total:rate+ot+night,ot,night,inOt,mult:inOt?multAt(tNow):0,perHour,nightNow,hourly};
+  let nextSec=0,nextM=0; if(inOt){ const m0=multAt(tNow); for(let t=tNow+1;t<tNow+600;t++){ const m=multAt(t); if(m!==m0){ nextSec=t*60-el; nextM=m; break; } } }
+  return {rate,total:rate+ot+night,ot,night,inOt,mult:inOt?multAt(tNow):0,perHour,nightNow,hourly,daySec,roundUp:T.round==='up',nextSec,nextM};
 }
 let liveTimer=null;
 let liveOpen=true; try{ liveOpen=localStorage.getItem('liveOpen')!=='0'; }catch(_){}
@@ -2036,15 +2094,15 @@ function renderLive0(){
   let el=nowSec-(sh*60+sm)*60; if(el<0||k!==localKey(0)) el+=86400; el=Math.max(0,Math.min(el,86400));
   box.hidden=!liveOpen;
   if(!rate){ tog.className='livetog'; tog.innerHTML=liveOpen?'<i>▲</i> להסתיר את המונה':'<i>▼</i> מונה הכסף'; box.className='live'; box.innerHTML=`<div class="lv-top"><span>מונה הכסף</span><span>${mmss(el)} מתחילת היום</span></div><div class="lv-row"><span>כדי שהמונה יספור, צריך תעריף יומי ליום הזה.</span></div><button type="button" data-liveopen="${k}">כתיבת תעריף</button>`; return; }
-  const c=liveCalc({...e,dayRate:rate},el);
+  const c=liveCalc({...e,date:k,dayRate:rate},el);
   tog.className='livetog'+(c.inOt?' ot':''); tog.innerHTML=liveOpen?'<i>▲</i> להסתיר את המונה':`<i>▼</i> ${c.inOt?'🔥 ':''}₪${nf2d.format(c.total)}`;
   if(!liveOpen) return;
   box.className='live'+(c.inOt?' ot':'');
   let q='';
-  if(c.inOt){ const otSec=el-39600, inQ=otSec%900;
-    q = inQ<480 ? `<div class="lv-q wait">⏳ עוד ${mmss(480-inQ)} והרבע הזה נספר לך</div>` : `<div class="lv-q">✓ הרבע הזה כבר שלך · הבא נפתח בעוד ${mmss(900-inQ)}</div>`;
-    const i=Math.floor(otSec/3600); if(i<6){ const nextM=i<5?OT_MULTS[i+1]:4; q+=`<div class="lv-row"><span>בעוד ${mmss(3600-otSec%3600)} עוברים ל-${Math.round(nextM*100)}%</span></div>`; } }
-  else q=`<div class="lv-row"><span>הנוספות מתחילות בעוד</span><b>${mmss(39600-el)}</b></div>`;
+  if(c.inOt){ const otSec=el-c.daySec, inQ=otSec%900;
+    q = !c.roundUp&&inQ<480 ? `<div class="lv-q wait">⏳ עוד ${mmss(480-inQ)} והרבע הזה נספר לך</div>` : `<div class="lv-q">✓ הרבע הזה כבר שלך · הבא נפתח בעוד ${mmss(900-inQ)}</div>`;
+    if(c.nextSec){ q+=`<div class="lv-row"><span>בעוד ${mmss(c.nextSec)} עוברים ל-${Math.round(c.nextM*100)}%</span></div>`; } }
+  else q=`<div class="lv-row"><span>הנוספות מתחילות בעוד</span><b>${mmss(c.daySec-el)}</b></div>`;
   box.innerHTML=`<div class="lv-top"><span>${c.inOt?'🔥 בנוספות · '+Math.round(c.mult*100)+'%':'מונה הכסף'}${c.nightNow?' · 🌙 לילה':''}</span><span>${mmss(el)} מתחילת היום</span></div>
     <div class="lv-amt">₪${nf2d.format(c.total)}</div>
     <div class="lv-row"><span>יום ${money(c.rate)}${c.ot?' · נוספות ₪'+nf2d.format(c.ot):''}${c.night?' · לילה ₪'+nf2d.format(c.night):''}</span>${c.perHour?`<b>₪${nf2d.format(c.perHour)} לשעה</b>`:''}</div>
@@ -2073,12 +2131,12 @@ function clockAction(kind){
     if(open){ toast(`כבר רשום שהתחלת ב-${days[open].start}`); return; }
     const k=localKey(0), prev=days[k]? {...days[k]} : null, t=nowHM();
     if(prev&&prev.start&&prev.end){ toast('ליום הזה כבר רשומות שעות. אפשר לשנות אותן בלחיצה על היום בלוח.'); return; }
-    saveDay(k,{...(prev||{}),start:t,end:''});
+    saveDay(k,{...(prev||{}),start:t,end:'',date:k,ptype:(prev&&prev.ptype)||defType(prev&&prev.client)});
     toast(`נרשמה התחלה ב-${t}`,()=>saveDay(k,prev));
   } else {
     if(!open){ toast('לא מצאתי יום שהתחיל ועוד לא הסתיים.'); return; }
     const prev={...days[open]}, t=nowHM();
-    saveDay(open,{...prev,end:t});
+    saveDay(open,{...prev,end:t,date:open,ot12n:ot12Count(open,{...prev,end:t})});
     const mins=minutesOf({start:prev.start,end:t});
     toast(`נרשם סיום ב-${t} · ${hm(mins)} שעות`,()=>saveDay(open,prev));
   }
@@ -2923,7 +2981,7 @@ document.addEventListener('change',e=>{const t=e.target;if(!S.imp)return;
 /* ---------- per-user private storage: each friend sees only his own data ---------- */
 let _udbP=null;
 function userDb(){ if(_udbP) return _udbP; _udbP=(async()=>{ const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]); if(!db||!user) return null; let id=null; try{ id=await user.id(); }catch(e){} if(!id) return null; const U='data/users/'+id+'/c/'; return {collection:n=>db.collection(U+n),doc:p=>db.doc(U+p)}; })(); return _udbP; }
-const ROLES=[['photo','צלם'],['light','תאורן'],['sound','סאונדמן'],['prod','עוזר הפקה'],['makeup','איפור'],['other','אחר']];
+const ROLES=ACT.flat();
 const MIN_ROLES={photo:1,light:1,sound:1};
 /* ---------- business book ---------- */
 let BOOK='home';
@@ -3795,7 +3853,7 @@ async function runBizImport(){
 
 /* ---------- first-run setup wizard ---------- */
 function maybeSetup(){
-  if(BOOK!=='biz'||!S.got.settings||!S.got.accounts||!S.accounts.length||!S.settings||(S.settings.setupDone&&S.settings.role)||S.canWrite===false)return;
+  if(BOOK!=='biz'||!S.got.settings||!S.got.accounts||!S.accounts.length||!S.settings||(S.settings.setupDone&&ACT.has(S.settings.role))||S.canWrite===false)return;
   const roleOnly=!!S.settings.setupDone;
   if(document.getElementById('setupWiz'))return;
   const bank=S.accounts.find(a=>a.id==='ba1')||S.accounts.find(a=>a.type==='bank');
@@ -3803,7 +3861,7 @@ function maybeSetup(){
   const w=document.createElement('div');w.id='setupWiz';w.setAttribute('role','dialog');w.setAttribute('aria-modal','true');w.setAttribute('aria-labelledby','wzT');
   w.innerHTML='<style>#setupWiz{position:fixed;inset:0;z-index:100;background:var(--bg);overflow:auto;direction:rtl}#setupWiz .wz{max-width:480px;margin:0 auto;padding:28px 20px 40px;display:flex;flex-direction:column;gap:14px}#setupWiz h2{font-family:var(--font-display);font-size:24px;margin:0}#setupWiz p{margin:0;color:var(--muted)}#setupWiz label{display:flex;flex-direction:column;gap:6px;font-weight:600}#setupWiz input,#setupWiz select{padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:16px}#setupWiz .seg2{display:flex;gap:6px}#setupWiz .seg2 button{flex:1;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-weight:700}#setupWiz .seg2 button[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}#setupWiz .go{padding:14px;border:0;border-radius:14px;background:var(--accent);color:#fff;font-weight:700;font-size:17px}#setupWiz small{color:var(--muted);font-weight:400}#setupWiz .err{color:var(--bad)}</style>'
    +'<div class="wz"><div style="font-size:40px">📒</div><h2 id="wzT">ברוכים הבאים</h2><p>כמה פרטים קצרים, ואפשר להתחיל. הכל ניתן לשינוי אחר כך בהגדרות.</p>'
-   +'<div><div style="font-weight:600;margin-bottom:6px">התפקיד שלי</div><div class="seg2" id="wzRole" style="flex-wrap:wrap">'+ROLES.map(r=>'<button type="button" data-r="'+r[0]+'" aria-pressed="false" style="flex:1 1 30%">'+r[1]+'</button>').join('')+'</div></div>'
+   +'<div><div style="font-weight:600;margin-bottom:6px">התפקיד שלי</div><select id="wzRole" aria-label="התפקיד שלי"><option value="">בחרו תפקיד…</option>'+ACT.optionsHtml('')+'</select><small style="display:block;margin-top:6px">היומית המינימלית נקבעת לפי טבלת השכר של אקט</small></div>'
    +'<div class="wzFull"><label>שם העסק<small>יופיע בראש סיכום ה-PDF ללקוח</small><input id="wzName" maxlength="40" autocomplete="organization" placeholder="למשל: משה כהן צילום"></label>'
    +'<div><div style="font-weight:600;margin-bottom:6px">סוג העסק</div><div class="seg2" id="wzType"><button type="button" data-v="m" aria-pressed="true">עוסק מורשה</button><button type="button" data-v="p" aria-pressed="false">עוסק פטור</button></div></div>'
    +'<label id="wzFreqL">דיווח מע״מ<select id="wzFreq"><option value="2">כל חודשיים</option><option value="1">כל חודש</option></select></label>'
@@ -3813,9 +3871,9 @@ function maybeSetup(){
    +'<div class="err" id="wzErr" role="alert"></div><button type="button" class="go" id="wzGo">אפשר להתחיל</button></div>';
   document.body.appendChild(w);
   w.querySelector('.wzFull').style.cssText='display:flex;flex-direction:column;gap:14px';
-  if(roleOnly){ w.querySelector('.wzFull').style.display='none'; w.querySelector('#wzT').textContent='שאלה אחת קצרה'; w.querySelector('#wzT').nextElementSibling.textContent='מה התפקיד שלך בצילומים? זה קובע את התעריף היומי המינימלי.'; }
+  if(roleOnly){ w.querySelector('.wzFull').style.display='none'; w.querySelector('#wzT').textContent='שאלה אחת קצרה'; w.querySelector('#wzT').nextElementSibling.textContent='עדכנו את התפקיד שלכם לפי טבלת אקט. הוא קובע את היומית המינימלית.'; }
   let type='m', role='';
-  w.querySelector('#wzRole').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(!b)return;role=b.dataset.r;w.querySelectorAll('#wzRole button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))});
+  w.querySelector('#wzRole').addEventListener('change',e=>{role=e.target.value});
   w.querySelector('#wzType').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;type=b.dataset.v;w.querySelectorAll('#wzType button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));w.querySelector('#wzFreqL').hidden=type==='p'});
   w.querySelector('#wzGo').onclick=async()=>{
     const v=id=>w.querySelector(id).value.trim(),btn=w.querySelector('#wzGo');
@@ -3853,7 +3911,7 @@ function renderToday(){
     h+='<section class="td-shift'+(inOt?' ot':'')+'"><div class="td-hrow"><span class="o">'+(inOt?'🔥 בנוספות · '+Math.round(c.mult*100)+'%':'במשמרת')+(c&&c.nightNow?' · 🌙 לילה':'')+'</span><span class="td-pill">'+tdHM(el)+' שעות</span></div>';
     h+=c?'<div class="td-big">'+tdMoney2(c.total)+'</div>':'<div class="td-pl">כדי שהמונה יספור, צריך תעריף יומי</div>';
     h+='<div class="td-hsub"><span>'+esc(e.client||'בלי לקוח')+(e.place&&!/^https?:/i.test(e.place)?' · '+esc(e.place):'')+'</span><span>התחלת ב-'+esc(e.start)+'</span></div>';
-    if(c&&!inOt)h+='<div class="td-q">הנוספות מתחילות בעוד '+tdHM(39600-el)+' שעות</div>';
+    if(c&&!inOt)h+='<div class="td-q">הנוספות מתחילות בעוד '+tdHM(((ACT.TYPES[ACT.typeOf(e.ptype)]||{}).dayMin||660)*60-el)+' שעות</div>';
     if(guess)h+='<div class="td-q">לפי התעריף האחרון אצל הלקוח</div>';
     h+='<div class="td-acts"><button class="td-btn" data-td="finish">סיימתי לעבוד</button>'+(e.place?'<a class="td-btn wz" href="'+esc(tdWaze(e.place))+'" target="_blank" rel="noopener">וויז</a>':'')+'</div></section>';
     tdTimer=setTimeout(()=>{if(S.view==='today')renderToday()},1000-(Date.now()%1000)+20);
@@ -3907,7 +3965,7 @@ function subscribe(){
   const db=S.db;
   loadTimer=setTimeout(()=>{if(!loaded())$('sync').textContent='החיבור איטי, הנתונים עוד לא נטענו'},10000);
   const onErr=name=>e=>{S.got[name]=true;$('sync').textContent=e&&e.code==='revoked'?'הגישה הופסקה':'בעיה בחיבור';render()};
-  db.doc('settings/main').onSnapshot(s=>{S.settings=s.exists?Object.assign({monthStartDay:1},s.data()):{monthStartDay:1};if(BOOK==='biz'){window.__payInfo={bank:S.settings.payBank,name:S.settings.payName};window.__bizName=S.settings.bizName||'';window.__exempt=!!S.settings.exempt;window.__minRate=MIN_ROLES[S.settings.role]?1500:0;try{window.__rateRule&&window.__rateRule()}catch(_){}const bt=$('bizTitle');if(bt)bt.textContent=S.settings.bizName||'העסק שלי'}S.got.settings=true;setTimeout(maybeSetup,0);setSync();render()},onErr('settings'));
+  db.doc('settings/main').onSnapshot(s=>{S.settings=s.exists?Object.assign({monthStartDay:1},s.data()):{monthStartDay:1};if(BOOK==='biz'){window.__payInfo={bank:S.settings.payBank,name:S.settings.payName};window.__bizName=S.settings.bizName||'';window.__exempt=!!S.settings.exempt;window.__role=S.settings.role||'';try{window.__rateRule&&window.__rateRule()}catch(_){}const bt=$('bizTitle');if(bt)bt.textContent=S.settings.bizName||'העסק שלי'}S.got.settings=true;setTimeout(maybeSetup,0);setSync();render()},onErr('settings'));
   db.collection('accounts').onSnapshot(s=>{S.accounts=docsOf(s);S.got.accounts=true;setTimeout(maybeSetup,0);if(BOOK==='biz'){mergeTx();if(S.got.categories&&!S.accounts.length)seedBiz()}setSync();render()},onErr('accounts'));
   db.collection('categories').onSnapshot(s=>{S.categories=docsOf(s);S.got.categories=true;if(BOOK==='biz'){mergeTx();if(S.got.accounts&&!S.categories.length)seedBiz()}setSync();render()},onErr('categories'));
   try{bkRaw().doc('settings/backupinfo').onSnapshot(s=>{S.bkInfo=s.exists?s.data():null;S.lastBackup=S.bkInfo&&S.bkInfo.at||0;S.bkFolder=S.bkInfo&&S.bkInfo.folderId||S.bkFolder;autoBackup();if(S.view==='home'&&$('backdrop').hidden)softRender()},()=>{})}catch(e){}
