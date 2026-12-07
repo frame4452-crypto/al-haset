@@ -819,7 +819,8 @@ header{display:flex;flex-direction:column;gap:10px}
 .live.ot{background:linear-gradient(135deg,#7c2d12,#b45309);box-shadow:0 6px 18px rgba(180,83,9,.3)}
 .live .lv-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px;opacity:.9}
 .live .lv-amt{font-size:40px;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums;direction:ltr;text-align:right;letter-spacing:-.5px}
-.live .lv-row{display:flex;justify-content:space-between;gap:8px;font-size:13.5px;font-weight:600}
+.live .lv-lunch{display:block;margin-top:10px;width:100%;border:0;border-radius:12px;padding:10px;font:inherit;font-weight:700;background:rgba(255,255,255,.2);color:inherit;cursor:pointer}
+.lv-row{display:flex;justify-content:space-between;gap:8px;font-size:13.5px;font-weight:600}
 .live .lv-row b{font-variant-numeric:tabular-nums}
 .live .lv-q{border-radius:10px;padding:6px 10px;font-size:13px;font-weight:700;background:rgba(255,255,255,.14)}
 .live .lv-q.wait{background:rgba(0,0,0,.22)}
@@ -1039,6 +1040,12 @@ input,textarea,select{border-color:var(--line);border-radius:12px;background:#F6
       <label for="fEnd">סיום<input id="fEnd" type="time"></label>
     </div>
     <div class="calcline" id="hoursLine"></div>
+    <div class="timerow">
+      <label for="fLunch">צהריים התחילו<input id="fLunch" type="time"></label>
+      <label for="fLunchLen">משך הארוחה (דק׳)<input id="fLunchLen" type="number" inputmode="numeric" min="0" placeholder="45"></label>
+    </div>
+    <div class="calcline" id="lunchLine"></div>
+    <label class="check" for="fGrace" id="wGrace" hidden><input type="checkbox" id="fGrace"><span>האיחור בגלל שוט שהתחיל בזמן והתארך (גרייס עד רבע שעה)</span></label>
     <label for="fTrav">זמן נסיעה ביום (הלוך וחזור יחד)<select id="fTrav"></select></label>
     <label for="fType">סוג ההפקה
       <select id="fType"><option value="drama">דרמה וקולנוע (10.5 שעות)</option><option value="docu">דוקו (11 שעות)</option><option value="ad">פרסומת / פרומו (12 שעות)</option></select>
@@ -1305,10 +1312,11 @@ function calcPay(e){
   const rBase=R(base), rOt=rTiers.reduce((a,t)=>a+t.amt,0), rNight=R(night), rTrav={...travel,amt:R(travel.amt)};
   const rKm=R(kmAmt), rToll=R(toll), rPark=R(park), rEquip=R(equip), rMisc=R(misc), rDisc=R(disc);
   const rItemsAmt=rItems.reduce((a,i)=>a+i.amt,0), rItemsSaved=rItems.reduce((a,i)=>a+i.full-i.amt,0);
-  const rSub=rBase+rOt+rNight+rTrav.amt+rKm+rToll+rPark+rEquip+rMisc+rItemsAmt;
+  const meal=ACT.mealPay(ptype,e,hourly), rMealDelay=R(meal.delayAmt), rMealShort=R(meal.shortAmt);
+  const rSub=rBase+rOt+rNight+rMealDelay+rMealShort+rTrav.amt+rKm+rToll+rPark+rEquip+rMisc+rItemsAmt;
   let otWaived=0;
   if(flat){ const full=calcPay({...e,otMode:'tiered'}); otWaived=(full.ot+full.night)-(rOt+rNight); }
-  return {ptype,dayH:DM/60,nightHrs,nightAd,roundUp:T.round==='up',otWaived,discShek:R(discShek),rate0:R(rate0),pct,pctDisc:R(rate0)-R(rate),rate:R(rate),hourly,mins,can75,use75,base:rBase,otMin,q,tiers:rTiers,ot:rOt,trav:rTrav,travelSum:rTrav.amt,nightReg,nightOt:nightOtQ.length,night:rNight,kmAmt:rKm,toll:rToll,park:rPark,equip:rEquip,misc:rMisc,items:rItems,itemsAmt:rItemsAmt,itemsSaved:rItemsSaved,sub:rSub,disc:rDisc,total:rSub-rDisc};
+  return {meal,mealDelay:rMealDelay,mealShort:rMealShort,ptype,dayH:DM/60,nightHrs,nightAd,roundUp:T.round==='up',otWaived,discShek:R(discShek),rate0:R(rate0),pct,pctDisc:R(rate0)-R(rate),rate:R(rate),hourly,mins,can75,use75,base:rBase,otMin,q,tiers:rTiers,ot:rOt,trav:rTrav,travelSum:rTrav.amt,nightReg,nightOt:nightOtQ.length,night:rNight,kmAmt:rKm,toll:rToll,park:rPark,equip:rEquip,misc:rMisc,items:rItems,itemsAmt:rItemsAmt,itemsSaved:rItemsSaved,sub:rSub,disc:rDisc,total:rSub-rDisc};
 }
 function totalsFor(r){
   let inc=0,hrs=0,n=0;
@@ -1457,6 +1465,7 @@ function openDay(k){ try{showRateErr(false)}catch(_){}
   $('shWhen').textContent=`${gregLabel(dt)} · ${hebLabel(h)}`;
   $('shHol').hidden=!hol; $('shHol').textContent=hol;
   $('fProject').value=e.project||''; $('fClient').value=e.client||''; $('fPlace').value=e.place||''; $('fNotes').value=e.notes||''; $('fStart').value=e.start||''; $('fEnd').value=e.end||''; $('fRate').value=e.dayRate??''; $('f75').checked=!!e.is75; $('fTrav').value=String(Math.min(480,Math.round(travelMin(e)/5)*5));
+  $('fLunch').value=e.lunch||''; $('fLunchLen').value=e.lunchLen??''; $('fGrace').checked=!!e.grace;
   $('fRole').innerHTML=ACT.optionsHtml(e.role||defRole(e.project,e.client)); roleTouched=false;
   typeTouched=false; $('fType').value=e.ptype?ACT.typeOf(e.ptype):(days[k]&&days[k].dayRate?'docu':defType(e.client)); $('fOneDay').checked=!!e.oneDay; $('fExc').checked=!!e.actExc;
   $('fKm').value=e.km??''; $('fToll').value=e.toll??''; $('fPark').value=e.park??'';
@@ -1491,7 +1500,7 @@ function defType(client){
   const le=lastEntryFor(client); if(le&&le.e.ptype) return ACT.typeOf(le.e.ptype);
   let best=null; for(const k in days) if(days[k].ptype&&(!best||k>best)) best=k; return best?ACT.typeOf(days[best].ptype):'drama';
 }
-function curAct(){ const k=editingKey||keyOf(todayDate()); const o={ptype:$('fType').value,role:$('fRole').value,oneDay:$('fOneDay').checked,actExc:$('fExc').checked,date:k}; return o; }
+function curAct(){ const k=editingKey||keyOf(todayDate()); const o={lunch:$('fLunch').value,lunchLen:$('fLunchLen').value,grace:$('fGrace').checked,ptype:$('fType').value,role:$('fRole').value,oneDay:$('fOneDay').checked,actExc:$('fExc').checked,date:k}; return o; }
 function defRole(project,client){
   const pick=f=>{ let best=null; for(const k in days){ const d=days[k]; if(k!==editingKey&&d.role&&f(d)&&(!best||k>best)) best=k; } return best?days[best].role:''; };
   const pr=(project||'').trim(), cl=(client||'').trim();
@@ -1507,6 +1516,9 @@ function updAct(e){
   $('actLine').textContent= e.ptype==='drama' ? `לפי אקט: נוספות 150% עד 12 שעות, ומעבר לזה לפי מספר החריגות${n?` (זו חריגה מספר ${Math.min(n,4)}${n>4?'+':''} ב־20 ימי צילום של ההפקה)`:''}${n&&!$('fProject').value.trim()?'. כדי שהספירה תהיה לפי ההפקה, כתבו את שם הפרויקט למעלה':''}. לילה +20% מ־${ACT.isSummer(editingKey)?'22:00':'20:00'}.`
     : e.ptype==='ad' ? 'לפי אקט: שעות 13–14 ב־150%, 15 ב־200%, 16–17 ב־250%, 18 ב־300%, מ־19 ב־350%. אחרי חצות +20% מהיומית.'
     : 'לפי אקט: נוספות 125% עד 400%, לילה +20%.';
+  { const M=ACT.MEAL[ACT.typeOf(e.ptype)], ml=ACT.mealPay(e.ptype,e,0); $('fLunchLen').placeholder=String(M.len);
+    $('lunchLine').textContent=!e.start?'':!e.lunch?`לפי אקט הצהריים צריכים להתחיל עד ${ml.deadline}`+(e.ptype==='ad'?' (7 שעות אחרי ארוחת בוקר, בהנחה שהייתה בתחילת היום)':''):ml.delay?`איחור של ${ml.delay} דקות בצהריים (היה צריך עד ${ml.deadline})`:`הצהריים היו בזמן (עד ${ml.deadline})`;
+    const raw=e.lunch&&e.start?Math.max(0,((ACT.mealPay(e.ptype,{...e,grace:false},0).delay))):0; $('wGrace').hidden=!(raw>0&&raw<=15&&e.ptype!=='ad'); }
   if(!$('rateErr').hidden) showRateErr(rateBad());
 }
 function updHours(){
@@ -1529,6 +1541,8 @@ function updHours(){
   if(c.night&&c.nightAd) h+=`<div class="r"><span>עבודה אחרי חצות <small>· 20% מהיומית</small></span><span>${money(c.night)}</span></div>`;
   else if(c.night&&c.ptype==='drama') h+=`<div class="r"><span>תוספת לילה 20% <small>· ${c.nightHrs} שעות (כל שעה שהתחילה)</small></span><span>${money(c.night)}</span></div>`;
   else if(c.night) h+=`<div class="r"><span>תוספת לילה 20% <small>· ${hm((c.nightReg+c.nightOt)*15)} שעות לילה${c.nightOt?` (מתוכן ${hm(c.nightOt*15)} נוספות)`:''}</small></span><span>${money(c.night)}</span></div>`;
+  if(c.mealDelay) h+=`<div class="r"><span>איחור בארוחת צהריים <small>· ${c.meal.delay} דק׳${c.meal.paidDelay!==c.meal.delay?` (${c.meal.paidDelay} לתשלום)`:''} · ${Math.round(c.meal.delayPct*100)}% משעה</small></span><span>${money(c.mealDelay)}</span></div>`;
+  if(c.mealShort) h+=`<div class="r"><span>ארוחה שקוצרה <small>· ${c.meal.short} דק׳ · פי 2</small></span><span>${money(c.mealShort)}</span></div>`;
   {const t=c.trav; if(t.m) h+=`<div class="r"><span>נסיעה <small>· ${hm(t.m)}${t.q?` · ${hm(t.q*15)} לתשלום ב-100%`:' · עד שעתיים, ללא חיוב'}</small></span><span>${money(t.amt)}</span></div>`;}
   if(c.kmAmt) h+=`<div class="r"><span>נסיעה ${nf2.format(Number(e.km))} ק״מ <small>· ₪${nf2.format(Number(e.kmRate))} לק״מ</small></span><span>${money(c.kmAmt)}</span></div>`;
   if(c.toll) h+=`<div class="r"><span>כבישי אגרה</span><span>${money(c.toll)}</span></div>`;
@@ -1628,6 +1642,7 @@ $('fPaid').addEventListener('change',updPaid);
 for(const id of ['fStart','fEnd','fRate','f75','fTrav','fEquip','fMisc','fDisc','fKm','fKmRate','fToll','fPark']) $(id).addEventListener('input',updHours);
 $('f75').addEventListener('change',updHours); $('fTrav').addEventListener('change',updHours);
 $('fProject').addEventListener('input',updHours);
+for(const id of ['fLunch','fLunchLen','fGrace']){ $(id).addEventListener('input',updHours); $(id).addEventListener('change',updHours); }
 let typeTouched=false, roleTouched=false; $('fType').addEventListener('change',()=>{ typeTouched=true; });
 $('fRole').addEventListener('change',()=>{ roleTouched=true; updHours(); showRateErr(rateBad()); });
 for(const id of ['fType','fOneDay','fExc']) $(id).addEventListener('change',()=>{ updHours(); showRateErr(rateBad()); });
@@ -1931,6 +1946,8 @@ async function drawReport(e,k){
   for(const t of c.tiers){ const name=t.label; row(name,`${Math.round(t.m*100)}% · ${hm(t.q*15)}`,money(t.amt)); }
   if(c.night) row(c.nightAd?'עבודה אחרי חצות':'תוספת לילה',c.nightAd?'20% מהיומית':c.ptype==='drama'?`20% · ${c.nightHrs} שעות`:`20% · ${hm((c.nightReg+c.nightOt)*15)} שעות`,money(c.night));
   }
+  if(c.mealDelay) row('איחור בארוחת צהריים',`${c.meal.delay} דק׳ · ${Math.round(c.meal.delayPct*100)}%`,money(c.mealDelay));
+  if(c.mealShort) row('ארוחה שקוצרה',`${c.meal.short} דק׳ · פי 2`,money(c.mealShort));
   if(c.trav.amt) row('זמן נסיעה',`${hm(c.trav.q*15)} מעבר לשעתיים`,money(c.trav.amt));
   { const tr=c.kmAmt+c.toll+c.park; if(tr) row('נסיעות','',money(tr)); }
   if(c.equip) row('ציוד','',money(c.equip));
@@ -2097,6 +2114,7 @@ let liveTimer=null;
 let liveOpen=true; try{ liveOpen=localStorage.getItem('liveOpen')!=='0'; }catch(_){}
 let liveShown=null;
 function liveFit(){ const v=!$('liveBox').hidden+'|'+!$('liveTog').hidden; if(v!==liveShown){ liveShown=v; setTimeout(()=>window.dispatchEvent(new Event('resize')),0); } }
+$('liveBox').addEventListener('click',ev=>{ const b=ev.target.closest('[data-lunchnow]'); if(!b) return; const k=openShift(); if(!k) return; const prev={...days[k]}, t=nowHM(); saveDay(k,{...prev,lunch:t}); toast(`נרשם: צהריים ב-${t}`,()=>saveDay(k,prev)); });
 $('liveTog').addEventListener('click',()=>{ liveOpen=!liveOpen; try{ localStorage.setItem('liveOpen',liveOpen?'1':'0'); }catch(_){} renderLive(); });
 function renderLive(){ renderLive0(); liveFit(); }
 function renderLive0(){
@@ -2118,6 +2136,11 @@ function renderLive0(){
     q = !c.roundUp&&inQ<480 ? `<div class="lv-q wait">⏳ עוד ${mmss(480-inQ)} והרבע הזה נספר לך</div>` : `<div class="lv-q">✓ הרבע הזה כבר שלך · הבא נפתח בעוד ${mmss(900-inQ)}</div>`;
     if(c.nextSec){ q+=`<div class="lv-row"><span>בעוד ${mmss(c.nextSec)} עוברים ל-${Math.round(c.nextM*100)}%</span></div>`; } }
   else q=`<div class="lv-row"><span>הנוספות מתחילות בעוד</span><b>${mmss(c.daySec-el)}</b></div>`;
+  { const ml=ACT.mealPay(e.ptype,{...e,lunch:e.lunch||''},c.hourly), elM=Math.floor(el/60);
+    if(e.lunch){ q+=`<div class="lv-row"><span>🍽 צהריים התחילו ב-${esc(e.lunch)}${ml.delay?` · איחור ${ml.delay} דק׳`:''}</span>${ml.delayAmt?`<b>+₪${nf2d.format(ml.delayAmt)}</b>`:''}</div>`; }
+    else if(elM<ml.by){ q+=`<div class="lv-row"><span>🍽 הצהריים צריכים להתחיל עד ${ml.deadline}</span><b>${mmss(ml.by*60-el)}</b></div><button type="button" class="lv-lunch" data-lunchnow="1">יצאנו לצהריים</button>`; }
+    else { const d=elM-ml.by, pct=ACT.typeOf(e.ptype)==='ad'?1:(d<=30?0.5:1), pd=ACT.typeOf(e.ptype)==='ad'?Math.ceil(Math.max(1,d)/15)*15:d;
+      q+=`<div class="lv-row"><span>⏰ איחור בצהריים: ${d} דק׳ · ${Math.round(pct*100)}%</span><b>+₪${nf2d.format(c.hourly*pct*pd/60)}</b></div><button type="button" class="lv-lunch" data-lunchnow="1">יצאנו לצהריים</button>`; } }
   box.innerHTML=`<div class="lv-top"><span>${c.inOt?'🔥 בנוספות · '+Math.round(c.mult*100)+'%':'מונה הכסף'}${c.nightNow?' · 🌙 לילה':''}</span><span>${mmss(el)} מתחילת היום</span></div>
     <div class="lv-amt">₪${nf2d.format(c.total)}</div>
     <div class="lv-row"><span>יום ${money(c.rate)}${c.ot?' · נוספות ₪'+nf2d.format(c.ot):''}${c.night?' · לילה ₪'+nf2d.format(c.night):''}</span>${c.perHour?`<b>₪${nf2d.format(c.perHour)} לשעה</b>`:''}</div>

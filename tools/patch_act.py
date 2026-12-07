@@ -227,3 +227,56 @@ rep('''  if(!typeTouched&&(!days[editingKey]||!days[editingKey].dayRate)){''', '
   if(!typeTouched&&(!days[editingKey]||!days[editingKey].dayRate)){''')
 open(P, 'w', encoding='utf-8').write(s)
 print('patched 3 OK')
+# ---------- lunch: late / shortened meal ----------
+s = open(P, encoding='utf-8').read()
+rep('''    <div class="calcline" id="hoursLine"></div>
+    <label for="fTrav">''', '''    <div class="calcline" id="hoursLine"></div>
+    <div class="timerow">
+      <label for="fLunch">צהריים התחילו<input id="fLunch" type="time"></label>
+      <label for="fLunchLen">משך הארוחה (דק׳)<input id="fLunchLen" type="number" inputmode="numeric" min="0" placeholder="45"></label>
+    </div>
+    <div class="calcline" id="lunchLine"></div>
+    <label class="check" for="fGrace" id="wGrace" hidden><input type="checkbox" id="fGrace"><span>האיחור בגלל שוט שהתחיל בזמן והתארך (גרייס עד רבע שעה)</span></label>
+    <label for="fTrav">''')
+rep('''const o={ptype:$('fType').value,role:$('fRole').value,''', '''const o={lunch:$('fLunch').value,lunchLen:$('fLunchLen').value,grace:$('fGrace').checked,ptype:$('fType').value,role:$('fRole').value,''')
+rep('''  const rSub=rBase+rOt+rNight+rTrav.amt+rKm+rToll+rPark+rEquip+rMisc+rItemsAmt;''',
+'''  const meal=ACT.mealPay(ptype,e,hourly), rMealDelay=R(meal.delayAmt), rMealShort=R(meal.shortAmt);
+  const rSub=rBase+rOt+rNight+rMealDelay+rMealShort+rTrav.amt+rKm+rToll+rPark+rEquip+rMisc+rItemsAmt;''')
+rep('''  return {ptype,dayH:DM/60,''', '''  return {meal,mealDelay:rMealDelay,mealShort:rMealShort,ptype,dayH:DM/60,''')
+# rows in the sheet
+rep('''  {const t=c.trav; if(t.m) h+=''', '''  if(c.mealDelay) h+=`<div class="r"><span>איחור בארוחת צהריים <small>· ${c.meal.delay} דק׳${c.meal.paidDelay!==c.meal.delay?` (${c.meal.paidDelay} לתשלום)`:''} · ${Math.round(c.meal.delayPct*100)}% משעה</small></span><span>${money(c.mealDelay)}</span></div>`;
+  if(c.mealShort) h+=`<div class="r"><span>ארוחה שקוצרה <small>· ${c.meal.short} דק׳ · פי 2</small></span><span>${money(c.mealShort)}</span></div>`;
+  {const t=c.trav; if(t.m) h+=''')
+# PDF rows
+rep('''  if(c.trav.amt) row('זמן נסיעה',''', '''  if(c.mealDelay) row('איחור בארוחת צהריים',`${c.meal.delay} דק׳ · ${Math.round(c.meal.delayPct*100)}%`,money(c.mealDelay));
+  if(c.mealShort) row('ארוחה שקוצרה',`${c.meal.short} דק׳ · פי 2`,money(c.mealShort));
+  if(c.trav.amt) row('זמן נסיעה',''')
+# sheet helpers
+rep('''  if(!$('rateErr').hidden) showRateErr(rateBad());
+}
+function updHours(){''', '''  { const M=ACT.MEAL[ACT.typeOf(e.ptype)], ml=ACT.mealPay(e.ptype,e,0); $('fLunchLen').placeholder=String(M.len);
+    $('lunchLine').textContent=!e.start?'':!e.lunch?`לפי אקט הצהריים צריכים להתחיל עד ${ml.deadline}`+(e.ptype==='ad'?' (7 שעות אחרי ארוחת בוקר, בהנחה שהייתה בתחילת היום)':''):ml.delay?`איחור של ${ml.delay} דקות בצהריים (היה צריך עד ${ml.deadline})`:`הצהריים היו בזמן (עד ${ml.deadline})`;
+    const raw=e.lunch&&e.start?Math.max(0,((ACT.mealPay(e.ptype,{...e,grace:false},0).delay))):0; $('wGrace').hidden=!(raw>0&&raw<=15&&e.ptype!=='ad'); }
+  if(!$('rateErr').hidden) showRateErr(rateBad());
+}
+function updHours(){''')
+rep('''  $('fRole').innerHTML=ACT.optionsHtml(''', '''  $('fLunch').value=e.lunch||''; $('fLunchLen').value=e.lunchLen??''; $('fGrace').checked=!!e.grace;
+  $('fRole').innerHTML=ACT.optionsHtml(''')
+rep('''$('fProject').addEventListener('input',updHours);''', '''$('fProject').addEventListener('input',updHours);
+for(const id of ['fLunch','fLunchLen','fGrace']){ $(id).addEventListener('input',updHours); $(id).addEventListener('change',updHours); }''')
+# live meter: lunch reminder + "we went to lunch" button
+rep('''  box.innerHTML=`<div class="lv-top">''', '''  { const ml=ACT.mealPay(e.ptype,{...e,lunch:e.lunch||''},c.hourly), elM=Math.floor(el/60);
+    if(e.lunch){ q+=`<div class="lv-row"><span>🍽 צהריים התחילו ב-${esc(e.lunch)}${ml.delay?` · איחור ${ml.delay} דק׳`:''}</span>${ml.delayAmt?`<b>+₪${nf2d.format(ml.delayAmt)}</b>`:''}</div>`; }
+    else if(elM<ml.by){ q+=`<div class="lv-row"><span>🍽 הצהריים צריכים להתחיל עד ${ml.deadline}</span><b>${mmss(ml.by*60-el)}</b></div><button type="button" class="lv-lunch" data-lunchnow="1">יצאנו לצהריים</button>`; }
+    else { const d=elM-ml.by, pct=ACT.typeOf(e.ptype)==='ad'?1:(d<=30?0.5:1), pd=ACT.typeOf(e.ptype)==='ad'?Math.ceil(Math.max(1,d)/15)*15:d;
+      q+=`<div class="lv-row"><span>⏰ איחור בצהריים: ${d} דק׳ · ${Math.round(pct*100)}%</span><b>+₪${nf2d.format(c.hourly*pct*pd/60)}</b></div><button type="button" class="lv-lunch" data-lunchnow="1">יצאנו לצהריים</button>`; } }
+  box.innerHTML=`<div class="lv-top">''')
+rep('''$('liveTog').addEventListener('click',''', '''$('liveBox').addEventListener('click',ev=>{ const b=ev.target.closest('[data-lunchnow]'); if(!b) return; const k=openShift(); if(!k) return; const prev={...days[k]}, t=nowHM(); saveDay(k,{...prev,lunch:t}); toast(`נרשם: צהריים ב-${t}`,()=>saveDay(k,prev)); });
+$('liveTog').addEventListener('click',''')
+open(P, 'w', encoding='utf-8').write(s)
+print('patched 4 OK')
+s = open(P, encoding='utf-8').read()
+i = s.find('.lv-row{'); assert i > 0
+s = s[:i] + '.lv-lunch{display:block;margin-top:10px;width:100%;border:0;border-radius:12px;padding:10px;font:inherit;font-weight:700;background:rgba(255,255,255,.2);color:inherit;cursor:pointer}\n' + s[i:]
+open(P, 'w', encoding='utf-8').write(s)
+print('patched 5 OK')

@@ -111,7 +111,34 @@ window.ACT = (function () {
     return a === b ? `שעה ${a}` : `שעות ${a}–${b}`;
   }
 
-  return { DEPTS, ROLE, TYPES, typeOf, minRate, isSummer, multAt, hourLabel,
+  // lunch: must start by `by` minutes after CALL; full length `len` minutes
+  // drama & documentary: by 6.5h, 45 min; late up to 30 min = 50% of the hourly value for the delay,
+  // more than 30 min = 100%; up to 15 min late because of a shot that ran long = grace.
+  // commercials: one hour, by 7h after breakfast (taken as 30 min from CALL); delay paid at 100% in quarter-hours rounded up.
+  // a shortened meal is paid at twice the time that was cut.
+  const MEAL = { drama: { by: 390, len: 45 }, docu: { by: 390, len: 45 }, ad: { by: 450, len: 60 } };
+  const toM = x => { const [h, m] = String(x).split(':').map(Number); return h * 60 + (m || 0); };
+  const hhmm = m => { m = ((m % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+  function mealPay(ptype, e, hourly) {
+    ptype = typeOf(ptype); const M = MEAL[ptype];
+    const o = { by: M.by, need: M.len, deadline: '', delay: 0, paidDelay: 0, delayPct: 0, delayAmt: 0, len: 0, short: 0, shortAmt: 0 };
+    if (!e || !e.start) return o;
+    const s0 = toM(e.start); o.deadline = hhmm(s0 + M.by);
+    if (!e.lunch) return o;
+    let d = Math.max(0, ((toM(e.lunch) - s0 + 1440) % 1440) - M.by);
+    if (e.grace && d <= 15 && ptype !== 'ad') d = 0;
+    o.delay = d;
+    if (d) {
+      if (ptype === 'ad') { o.delayPct = 1; o.paidDelay = Math.ceil(d / 15) * 15; }
+      else { o.delayPct = d <= 30 ? 0.5 : 1; o.paidDelay = d; }
+      o.delayAmt = hourly * o.delayPct * o.paidDelay / 60;
+    }
+    o.len = e.lunchLen === '' || e.lunchLen == null ? M.len : Number(e.lunchLen) || 0;
+    o.short = Math.max(0, M.len - o.len); o.shortAmt = hourly * 2 * o.short / 60;
+    return o;
+  }
+
+  return { DEPTS, ROLE, TYPES, MEAL, mealPay, hhmm, typeOf, minRate, isSummer, multAt, hourLabel,
     has: id => !!ROLE[id],
     flat: () => Object.values(ROLE).map(r => [r.id, r.dept ? `${r.label} · ${r.dept}` : r.label]),
     optionsHtml: sel => DEPTS.map(([dept, list]) => `<optgroup label="${dept}">` + list.map(([id, l]) => `<option value="${id}"${id === sel ? ' selected' : ''}>${l}</option>`).join('') + '</optgroup>').join('') + `<option value="other"${sel === 'other' ? ' selected' : ''}>${ROLE.other.label}</option>`
