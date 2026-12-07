@@ -201,3 +201,29 @@ rep("""    saveDay(open,{...prev,end:t});""", """    saveDay(open,{...prev,end:t
 rep("""  const c=liveCalc({...e,dayRate:rate},el);""", """  const c=liveCalc({...e,date:k,dayRate:rate},el);""")
 open(P, 'w', encoding='utf-8').write(s)
 print('patched 2 OK')
+# ---------- role per day ----------
+s = open(P, encoding='utf-8').read()
+rep('''    <label class="check" id="wOneDay" for="fOneDay">''', '''    <label for="fRole">התפקיד ביום הזה
+      <select id="fRole"></select>
+    </label>
+    <label class="check" id="wOneDay" for="fOneDay">''')
+rep('''const minRate=()=>ACT.minRate(window.__role,$('fOneDay').checked,$('fType').value);''',
+'''const dayRole=()=>$('fRole').value||window.__role||'';
+const minRate=()=>ACT.minRate(dayRole(),$('fOneDay').checked,$('fType').value);''')
+rep("""'היומית לפי אקט ל'+((ACT.ROLE[window.__role]||{}).label||'תפקיד שלך')""", """'היומית לפי אקט ל'+((ACT.ROLE[dayRole()]||{}).label||'תפקיד שלך')""")
+rep('''const o={ptype:$('fType').value,oneDay:$('fOneDay').checked,actExc:$('fExc').checked,date:k}; return o; }''',
+'''const o={ptype:$('fType').value,role:$('fRole').value,oneDay:$('fOneDay').checked,actExc:$('fExc').checked,date:k}; return o; }
+function defRole(project,client){
+  const pick=f=>{ let best=null; for(const k in days){ const d=days[k]; if(k!==editingKey&&d.role&&f(d)&&(!best||k>best)) best=k; } return best?days[best].role:''; };
+  const pr=(project||'').trim(), cl=(client||'').trim();
+  return (pr&&pick(d=>(d.project||'').trim()===pr))||(cl&&pick(d=>(d.client||'').trim()===cl))||window.__role||'';
+}''')
+rep('''  typeTouched=false; $('fType').value=''', '''  $('fRole').innerHTML=ACT.optionsHtml(e.role||defRole(e.project,e.client)); roleTouched=false;
+  typeTouched=false; $('fType').value=''')
+rep('''let typeTouched=false; $('fType').addEventListener('change',()=>{ typeTouched=true; });''',
+'''let typeTouched=false, roleTouched=false; $('fType').addEventListener('change',()=>{ typeTouched=true; });
+$('fRole').addEventListener('change',()=>{ roleTouched=true; updHours(); showRateErr(rateBad()); });''')
+rep('''  if(!typeTouched&&(!days[editingKey]||!days[editingKey].dayRate)){''', '''  if(!roleTouched&&(!days[editingKey]||!days[editingKey].role)){ const r=defRole($('fProject').value,$('fClient').value); if(r&&$('fRole').value!==r){ $('fRole').value=r; showRateErr(rateBad()); } }
+  if(!typeTouched&&(!days[editingKey]||!days[editingKey].dayRate)){''')
+open(P, 'w', encoding='utf-8').write(s)
+print('patched 3 OK')

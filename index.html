@@ -1043,6 +1043,9 @@ input,textarea,select{border-color:var(--line);border-radius:12px;background:#F6
     <label for="fType">סוג ההפקה
       <select id="fType"><option value="drama">דרמה וקולנוע (10.5 שעות)</option><option value="docu">דוקו (11 שעות)</option><option value="ad">פרסומת / פרומו (12 שעות)</option></select>
     </label>
+    <label for="fRole">התפקיד ביום הזה
+      <select id="fRole"></select>
+    </label>
     <label class="check" id="wOneDay" for="fOneDay"><input type="checkbox" id="fOneDay"><span>הפקה חד־יומית (לא פרסומת)</span></label>
     <label for="fRate"><span id="fRateLbl">תעריף יומי (₪)</span>
       <input id="fRate" type="number" inputmode="decimal" min="0" step="any" placeholder="סכום ליום מלא" aria-describedby="rateErr">
@@ -1454,6 +1457,7 @@ function openDay(k){ try{showRateErr(false)}catch(_){}
   $('shWhen').textContent=`${gregLabel(dt)} · ${hebLabel(h)}`;
   $('shHol').hidden=!hol; $('shHol').textContent=hol;
   $('fProject').value=e.project||''; $('fClient').value=e.client||''; $('fPlace').value=e.place||''; $('fNotes').value=e.notes||''; $('fStart').value=e.start||''; $('fEnd').value=e.end||''; $('fRate').value=e.dayRate??''; $('f75').checked=!!e.is75; $('fTrav').value=String(Math.min(480,Math.round(travelMin(e)/5)*5));
+  $('fRole').innerHTML=ACT.optionsHtml(e.role||defRole(e.project,e.client)); roleTouched=false;
   typeTouched=false; $('fType').value=e.ptype?ACT.typeOf(e.ptype):(days[k]&&days[k].dayRate?'docu':defType(e.client)); $('fOneDay').checked=!!e.oneDay; $('fExc').checked=!!e.actExc;
   $('fKm').value=e.km??''; $('fToll').value=e.toll??''; $('fPark').value=e.park??'';
   $('fOdo1').value=e.odoStart??''; $('fOdo2').value=e.odoEnd??''; updOdo(false);
@@ -1487,7 +1491,12 @@ function defType(client){
   const le=lastEntryFor(client); if(le&&le.e.ptype) return ACT.typeOf(le.e.ptype);
   let best=null; for(const k in days) if(days[k].ptype&&(!best||k>best)) best=k; return best?ACT.typeOf(days[best].ptype):'drama';
 }
-function curAct(){ const k=editingKey||keyOf(todayDate()); const o={ptype:$('fType').value,oneDay:$('fOneDay').checked,actExc:$('fExc').checked,date:k}; return o; }
+function curAct(){ const k=editingKey||keyOf(todayDate()); const o={ptype:$('fType').value,role:$('fRole').value,oneDay:$('fOneDay').checked,actExc:$('fExc').checked,date:k}; return o; }
+function defRole(project,client){
+  const pick=f=>{ let best=null; for(const k in days){ const d=days[k]; if(k!==editingKey&&d.role&&f(d)&&(!best||k>best)) best=k; } return best?days[best].role:''; };
+  const pr=(project||'').trim(), cl=(client||'').trim();
+  return (pr&&pick(d=>(d.project||'').trim()===pr))||(cl&&pick(d=>(d.client||'').trim()===cl))||window.__role||'';
+}
 function updAct(e){
   const T=ACT.TYPES[ACT.typeOf(e.ptype)];
   $('wOneDay').hidden=e.ptype==='ad';
@@ -1619,7 +1628,8 @@ $('fPaid').addEventListener('change',updPaid);
 for(const id of ['fStart','fEnd','fRate','f75','fTrav','fEquip','fMisc','fDisc','fKm','fKmRate','fToll','fPark']) $(id).addEventListener('input',updHours);
 $('f75').addEventListener('change',updHours); $('fTrav').addEventListener('change',updHours);
 $('fProject').addEventListener('input',updHours);
-let typeTouched=false; $('fType').addEventListener('change',()=>{ typeTouched=true; });
+let typeTouched=false, roleTouched=false; $('fType').addEventListener('change',()=>{ typeTouched=true; });
+$('fRole').addEventListener('change',()=>{ roleTouched=true; updHours(); showRateErr(rateBad()); });
 for(const id of ['fType','fOneDay','fExc']) $(id).addEventListener('change',()=>{ updHours(); showRateErr(rateBad()); });
 $('fOtFlat').addEventListener('input',updHours);
 $('fOtMode').addEventListener('change',()=>{ const f=$('fOtMode').value==='flat'; $('otFlatWrap').hidden=!f; if(f&&$('fOtFlat').value==='') $('fOtFlat').value=100; updHours(); if(f) $('fOtFlat').focus(); });
@@ -1637,6 +1647,7 @@ function lastEntryFor(client){
 function suggestRate(){
   const le=lastEntryFor($('fClient').value), saved=days[editingKey];
   if(false){ const f=false; $('fOtMode').value=f?'flat':'tiered'; $('fOtFlat').value=f?(le.e.otFlat??''):''; $('otFlatWrap').hidden=!f; updHours(); }
+  if(!roleTouched&&(!days[editingKey]||!days[editingKey].role)){ const r=defRole($('fProject').value,$('fClient').value); if(r&&$('fRole').value!==r){ $('fRole').value=r; showRateErr(rateBad()); } }
   if(!typeTouched&&(!days[editingKey]||!days[editingKey].dayRate)){ const t=defType($('fClient').value); if($('fType').value!==t){ $('fType').value=t; updHours(); } }
   const b=lastRateFor($('fClient').value);
   $('rateHint').textContent='';
@@ -1651,10 +1662,11 @@ $('fClient').addEventListener('blur',suggestRate);
 $('scrim').addEventListener('click',ev=>{ if(ev.target===$('scrim')) closeSheet(); });
 $('cancelBtn').onclick=closeSheet;
 document.addEventListener('keydown',ev=>{ if(ev.key==='Escape'){ closeSheet(); closeTasks(); } });
-const minRate=()=>ACT.minRate(window.__role,$('fOneDay').checked,$('fType').value);
+const dayRole=()=>$('fRole').value||window.__role||'';
+const minRate=()=>ACT.minRate(dayRole(),$('fOneDay').checked,$('fType').value);
 function rateBad(){ const v=$('fRate').value; if(v==='') return false; const m=minRate(); return m?!(Number(v)>=m):!(Number(v)>0); }
 window.__rateRule=()=>{ $('fRate').min=String(minRate()||0); if(!$('rateErr').hidden) showRateErr(rateBad()); };
-function showRateErr(on){ const el=$('rateErr'); el.textContent=on?(minRate()?'היומית לפי אקט ל'+((ACT.ROLE[window.__role]||{}).label||'תפקיד שלך')+' היא לפחות ₪'+minRate().toLocaleString('he-IL')+'. אפשר לתת הנחה בשורת ההנחה':'התעריף היומי חייב להיות גדול מ-0'):''; el.hidden=!on; $('fRate').setAttribute('aria-invalid',String(on)); $('fRate').style.borderColor=on?'#CF2F57':''; }
+function showRateErr(on){ const el=$('rateErr'); el.textContent=on?(minRate()?'היומית לפי אקט ל'+((ACT.ROLE[dayRole()]||{}).label||'תפקיד שלך')+' היא לפחות ₪'+minRate().toLocaleString('he-IL')+'. אפשר לתת הנחה בשורת ההנחה':'התעריף היומי חייב להיות גדול מ-0'):''; el.hidden=!on; $('fRate').setAttribute('aria-invalid',String(on)); $('fRate').style.borderColor=on?'#CF2F57':''; }
 $('fRate').addEventListener('input',()=>{ if(!$('rateErr').hidden) showRateErr(rateBad()); });
 $('fRate').addEventListener('change',()=>showRateErr(rateBad()));
 $('sheet').addEventListener('submit',ev=>{
