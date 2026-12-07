@@ -1240,7 +1240,9 @@ function keyFor(e){ if(e&&e.date) return e.date; for(const k in days) if(days[k]
 // how many times (in the last 20 drama shoot days with this client, this day included) the day ran past 12 hours
 function ot12Count(k,e){
   if(ACT.typeOf(e.ptype)!=='drama') return 1;
-  const cl=(e.client||'').trim(); const prev=Object.keys(days).filter(x=>x<k&&ACT.typeOf(days[x].ptype)==='drama'&&(days[x].client||'').trim()===cl&&!days[x].cancelled).sort().slice(-19);
+  // counted per production (project name); without a project name, per client
+  const pr=(e.project||'').trim(), cl=(e.client||'').trim(), same=d=>pr?(d.project||'').trim()===pr:(d.client||'').trim()===cl;
+  const prev=Object.keys(days).filter(x=>x<k&&ACT.typeOf(days[x].ptype)==='drama'&&same(days[x])&&!days[x].cancelled).sort().slice(-19);
   return prev.filter(x=>minutesOf(days[x])>720).length+(minutesOf(e)>720?1:0) || 1;
 }
 function calcPay(e){
@@ -1492,8 +1494,8 @@ function updAct(e){
   $('fRateLbl').textContent=`תעריף יומי ל־${T.dayMin/60} שעות (₪)`;
   const mins=minutesOf(e);
   $('wExc').hidden=!(e.ptype==='drama'&&mins>720);
-  const n=e.ptype==='drama'&&mins>720?ot12Count(editingKey||keyOf(todayDate()),e):0;
-  $('actLine').textContent= e.ptype==='drama' ? `לפי אקט: נוספות 150% עד 12 שעות, ומעבר לזה לפי מספר החריגות${n?` (זו חריגה מספר ${Math.min(n,4)}${n>4?'+':''} ב־20 ימי צילום)`:''}. לילה +20% מ־${ACT.isSummer(editingKey)?'22:00':'20:00'}.`
+  const n=e.ptype==='drama'&&mins>720?ot12Count(editingKey||keyOf(todayDate()),{...e,client:$('fClient').value.trim(),project:$('fProject').value.trim()}):0;
+  $('actLine').textContent= e.ptype==='drama' ? `לפי אקט: נוספות 150% עד 12 שעות, ומעבר לזה לפי מספר החריגות${n?` (זו חריגה מספר ${Math.min(n,4)}${n>4?'+':''} ב־20 ימי צילום של ההפקה)`:''}${n&&!$('fProject').value.trim()?'. כדי שהספירה תהיה לפי ההפקה, כתבו את שם הפרויקט למעלה':''}. לילה +20% מ־${ACT.isSummer(editingKey)?'22:00':'20:00'}.`
     : e.ptype==='ad' ? 'לפי אקט: שעות 13–14 ב־150%, 15 ב־200%, 16–17 ב־250%, 18 ב־300%, מ־19 ב־350%. אחרי חצות +20% מהיומית.'
     : 'לפי אקט: נוספות 125% עד 400%, לילה +20%.';
   if(!$('rateErr').hidden) showRateErr(rateBad());
@@ -1503,7 +1505,7 @@ function updHours(){
   const mins=minutesOf(e);
   $('hoursLine').textContent=mins? `סה״כ ${hm(mins)} שעות`+(e.start>e.end?' (עד אחרי חצות)':'') : '';
   $('w75').hidden=true; updAct(e);
-  e.client=$('fClient').value.trim(); e.ot12n=ot12Count(editingKey||keyOf(todayDate()),e);
+  e.client=$('fClient').value.trim(); e.project=$('fProject').value.trim(); e.ot12n=ot12Count(editingKey||keyOf(todayDate()),e);
   const c=calcPay(e), box=$('calcBox');
   $('payTotal').textContent = c ? money(c.total) : '—';
   if($('fCanc')&&$('fCanc').checked){ setTimeout(updPaid,0); }
@@ -1616,6 +1618,7 @@ $('fInv').addEventListener('change',()=>{ if(!$('fInv').checked) $('fPaid').chec
 $('fPaid').addEventListener('change',updPaid);
 for(const id of ['fStart','fEnd','fRate','f75','fTrav','fEquip','fMisc','fDisc','fKm','fKmRate','fToll','fPark']) $(id).addEventListener('input',updHours);
 $('f75').addEventListener('change',updHours); $('fTrav').addEventListener('change',updHours);
+$('fProject').addEventListener('input',updHours);
 let typeTouched=false; $('fType').addEventListener('change',()=>{ typeTouched=true; });
 for(const id of ['fType','fOneDay','fExc']) $(id).addEventListener('change',()=>{ updHours(); showRateErr(rateBad()); });
 $('fOtFlat').addEventListener('input',updHours);
