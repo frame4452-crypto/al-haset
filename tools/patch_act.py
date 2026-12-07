@@ -280,3 +280,86 @@ i = s.find('.lv-row{'); assert i > 0
 s = s[:i] + '.lv-lunch{display:block;margin-top:10px;width:100%;border:0;border-radius:12px;padding:10px;font:inherit;font-weight:700;background:rgba(255,255,255,.2);color:inherit;cursor:pointer}\n' + s[i:]
 open(P, 'w', encoding='utf-8').write(s)
 print('patched 5 OK')
+# ---------- day sheet in tabs + compact ----------
+s = open(P, encoding='utf-8').read()
+marks = ['    <label for="fClient">', '    <label for="fProject">', '    <label for="fPlace">',
+ '    <div class="timerow">\n      <label for="fStart">', '    <div class="timerow">\n      <label for="fLunch">',
+ '    <label for="fTrav">', '    <label for="fType">', '    <label for="fRole">', '    <label class="check" id="wOneDay"',
+ '    <label for="fRate">', '    <div class="calcline" id="actLine">', '    <div class="calc" id="calcBox"',
+ '    <label for="fNotes">', '    <label for="fDocNote">', '    <div class="field"><span>הוצאות נסיעה</span>',
+ '    <div class="money3">\n      <label for="fEquip">', '    <div class="field"><span>פריטים נוספים</span>',
+ '    <div class="field"><span id="discLbl">', '    <label class="check cancbox"', '    <div class="confirm" id="confirm">']
+pos = [s.find(m) for m in marks]
+assert all(p > 0 for p in pos) and pos == sorted(pos), pos
+B = {i + 1: s[pos[i]:pos[i + 1]] for i in range(len(marks) - 1)}
+new = ('''    <div class="tabs" role="tablist" aria-label="חלקי היום">
+      <button type="button" role="tab" data-tab="det" aria-selected="true">פרטים</button>
+      <button type="button" role="tab" data-tab="money" aria-selected="false">מחירים</button>
+      <button type="button" role="tab" data-tab="hours" aria-selected="false">שעות ונוספות</button>
+      <button type="button" role="tab" data-tab="pay" aria-selected="false">תשלום</button>
+    </div>
+    <div class="tp" data-tp="det">
+''' + B[1] + '<div class="two">\n' + B[2] + B[3] + '</div>\n<div class="two">\n' + B[7] + B[8] + '</div>\n' + B[9] +
+'''    </div>
+    <div class="tp" data-tp="money" hidden>
+''' + B[10] + B[6] + B[16] + B[17] + B[15] + B[18] + B[12] +
+'''    </div>
+    <div class="tp" data-tp="hours" hidden>
+''' + B[4] + B[5] + B[11] +
+'''    </div>
+    <div class="tp" data-tp="pay" hidden>
+''' + B[19] + B[13] + B[14] + '''    </div>
+''')
+s = s[:pos[0]] + new + s[pos[-1]:]
+# compact look for the day sheet
+css = '''
+/* day sheet: tabs + compact */
+#sheet{gap:8px}
+#sheet .tabs{position:sticky;top:34px;z-index:2;display:grid;grid-template-columns:repeat(4,1fr);gap:3px;background:#E9EDF5;border-radius:12px;padding:3px;margin:0 -4px}
+#sheet .tabs button{border:0;background:transparent;border-radius:9px;padding:7px 2px;font-size:13px;font-weight:700;color:var(--muted)}
+#sheet .tabs button[aria-selected="true"]{background:#fff;color:var(--accent);box-shadow:0 1px 2px rgba(15,23,42,.12)}
+#sheet .tp{display:flex;flex-direction:column;gap:8px}
+#sheet .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#sheet .two>label{min-width:0}
+#sheet label{font-size:13px;gap:2px}
+#sheet input,#sheet select,#sheet textarea{padding:8px 10px;font-size:15px}
+#sheet select{text-overflow:ellipsis}
+#sheet textarea{min-height:44px}
+#sheet .check{padding:7px 10px;font-size:13px}
+#sheet .check input{width:20px;height:20px}
+#sheet .calcline{margin-top:-2px;font-size:12.5px}
+#sheet .field{gap:4px;font-size:13px}
+#sheet .money3{gap:6px}
+#sheet .calc .r{padding:6px 10px}
+#sheet .btn{padding:10px}
+.irow{display:grid;grid-template-columns:1fr 46px 72px 30px 26px;gap:4px;align-items:center}
+.irow input{padding:7px 6px!important;font-size:14px!important;min-width:0}
+.irow input[data-f="qty"],.irow input[data-f="price"]{text-align:center}
+.irow .x,.irow .more{border:0;background:transparent;color:var(--muted);font-size:18px;padding:0;width:26px;height:30px}
+.iextra{display:grid;grid-template-columns:72px 64px auto 1fr;gap:4px;align-items:center;margin-top:4px;font-size:12px;color:var(--muted)}
+.iextra input{padding:6px!important;font-size:13px!important;text-align:center}
+.iextra .free{border:1px solid var(--paid);color:var(--paid);background:transparent;border-radius:8px;padding:5px 8px;font-weight:700;font-size:12px}
+.iextra .free[aria-pressed="true"]{background:var(--paid);color:var(--surface)}
+.ilist{gap:6px}
+.ihead{display:grid;grid-template-columns:1fr 46px 72px 30px 26px;gap:4px;font-size:11px;color:var(--muted);font-weight:600}
+'''
+rep('''.paybar{background:var(--accent);border-radius:0 0 18px 18px;''', css + '''.paybar{background:var(--accent);border-radius:0 0 18px 18px;''')
+# items: one row each; discount, free and catalog number behind "⋯"
+rep_re(r"function renderItems\(\)\{\n  \$\('itemList'\)\.innerHTML=sheetItems\.map\(\(it,i\)=>`<div class=\"item\">[\s\S]*?</div>`\)\.join\(''\);\n\}",
+'''function renderItems(){
+  $('itemList').innerHTML=(sheetItems.length?'<div class="ihead"><span>פריט</span><span style="text-align:center">כמות</span><span style="text-align:center">מחיר ₪</span><span></span><span></span></div>':'')+sheetItems.map((it,i)=>{ const open=!!(it._open||Number(it.disc)||it.sku); return `<div>
+    <div class="irow"><input data-f="name" data-n="${i}" value="${esc(it.name||'')}" placeholder="שם הפריט" aria-label="שם הפריט"><input data-f="qty" data-n="${i}" type="number" inputmode="numeric" min="1" step="1" value="${it.qty??1}" aria-label="כמות"><input data-f="price" data-n="${i}" type="number" inputmode="decimal" min="0" step="any" value="${it.price??''}" placeholder="0" aria-label="מחיר ליחידה"><button type="button" class="more" data-more="${i}" aria-label="הנחה ומק״ט" aria-expanded="${open}">⋯</button><button type="button" class="x" data-rm="${i}" aria-label="מחיקת הפריט">×</button></div>
+    <div class="iextra" ${open?'':'hidden'}><input data-f="disc" data-n="${i}" type="number" inputmode="decimal" min="0" max="100" step="any" value="${it.disc||''}" placeholder="הנחה %" aria-label="הנחה באחוזים"><input data-f="sku" data-n="${i}" value="${esc(it.sku||'')}" placeholder="מק״ט" aria-label="מק״ט" inputmode="numeric"><button type="button" class="free" data-free="${i}" aria-pressed="${Number(it.disc)===100}">חינם</button><span id="lt${i}">${itemTotalText(it)}</span></div>
+  </div>`; }).join('');
+}''')
+rep('''$('itemList').addEventListener('click',ev=>{ const b=ev.target.closest('button'); if(!b) return;''',
+'''$('itemList').addEventListener('click',ev=>{ const b=ev.target.closest('button'); if(!b) return;
+  if(b.dataset.more!=null){ const it=sheetItems[Number(b.dataset.more)]; it._open=!(b.getAttribute('aria-expanded')==='true'); renderItems(); return; }''')
+# tab switching
+rep('''$('addItem').onclick=''', '''function showTab(t){ $('sheet').querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===t))); $('sheet').querySelectorAll('[data-tp]').forEach(p=>p.hidden=p.dataset.tp!==t); }
+$('sheet').querySelector('.tabs').addEventListener('click',ev=>{ const b=ev.target.closest('[data-tab]'); if(b) showTab(b.dataset.tab); });
+$('addItem').onclick=''')
+rep('''  if(rateBad()){ showRateErr(true); $('fRate').focus();''', '''  if(rateBad()){ showRateErr(true); showTab('money'); $('fRate').focus();''')
+rep('''function openDay(k){ try{showRateErr(false)}catch(_){}''', '''function openDay(k){ try{showRateErr(false)}catch(_){} try{showTab('det')}catch(_){}''')
+open(P, 'w', encoding='utf-8').write(s)
+print('patched 6 OK')
