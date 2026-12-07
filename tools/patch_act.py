@@ -363,3 +363,17 @@ rep('''  if(rateBad()){ showRateErr(true); $('fRate').focus();''', '''  if(rateB
 rep('''function openDay(k){ try{showRateErr(false)}catch(_){}''', '''function openDay(k){ try{showRateErr(false)}catch(_){} try{showTab('det')}catch(_){}''')
 open(P, 'w', encoding='utf-8').write(s)
 print('patched 6 OK')
+# ---------- items: move up / down ----------
+s = open(P, encoding='utf-8').read()
+rep('''.irow{display:grid;grid-template-columns:1fr 46px 72px 30px 26px;gap:4px;align-items:center}''',
+'''.irow{display:grid;grid-template-columns:1fr 44px 66px 22px 24px 24px;gap:4px;align-items:center}
+.irow .mvs{display:flex;flex-direction:column;gap:2px}
+.irow .mvs button{border:0;background:var(--bg);color:var(--muted);border-radius:5px;font-size:10px;line-height:1;padding:3px 0;width:22px}
+.irow .mvs button:disabled{opacity:.3}''')
+rep('''.ihead{display:grid;grid-template-columns:1fr 46px 72px 30px 26px;''', '''.ihead{display:grid;grid-template-columns:1fr 44px 66px 22px 24px 24px;''')
+rep('''<span style="text-align:center">מחיר ₪</span><span></span><span></span></div>':'')''', '''<span style="text-align:center">מחיר ₪</span><span></span><span></span><span></span></div>':'')''')
+rep('''placeholder="0" aria-label="מחיר ליחידה"><button type="button" class="more"''', '''placeholder="0" aria-label="מחיר ליחידה"><span class="mvs"><button type="button" data-up="${i}" aria-label="להזיז למעלה" ${i===0?'disabled':''}>▲</button><button type="button" data-dn="${i}" aria-label="להזיז למטה" ${i===sheetItems.length-1?'disabled':''}>▼</button></span><button type="button" class="more"''')
+rep('''  if(b.dataset.more!=null){''', '''  if(b.dataset.up!=null||b.dataset.dn!=null){ const i=Number(b.dataset.up??b.dataset.dn), j=b.dataset.up!=null?i-1:i+1; if(j<0||j>=sheetItems.length) return; [sheetItems[i],sheetItems[j]]=[sheetItems[j],sheetItems[i]]; renderItems(); updHours(); return; }
+  if(b.dataset.more!=null){''')
+open(P, 'w', encoding='utf-8').write(s)
+print('patched 7 OK')
