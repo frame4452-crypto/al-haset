@@ -435,3 +435,13 @@ rep('''function updAct(e){
   { const v=$('fRole').value; if(v&&ACT.ROLE[v]) $('fRoleRate').textContent=[ACT.ROLE[v].dept,roleRateTxt(v)].filter(Boolean).join(' · '); }
 ''')
 open(P, 'w', encoding='utf-8').write(s); print('patched 10 OK')
+# ---------- journal on the right, opens first ----------
+s = open(P, encoding='utf-8').read()
+rep('''<button data-app="biz" aria-pressed="false">העסק</button><button data-app="journal" aria-pressed="false">יומן</button>''',
+'''<button data-app="journal" aria-pressed="false">יומן</button><button data-app="biz" aria-pressed="false">העסק</button>''')
+rep('''    else if(last==='journal'){S.view='journal';S.stack=[{view:'journal',txCat:null,txFilter:'all',y:0}]}''',
+'''    else if(h0!=='biz'){S.view='journal';S.stack=[{view:'journal',txCat:null,txFilter:'all',y:0}]}''')
+rep('''    if(dx>0&&!inJ){setLastApp('journal');navTo('journal')}
+    else if(dx<0&&inJ){setLastApp('biz');''', '''    if(dx<0&&!inJ){setLastApp('journal');navTo('journal')}
+    else if(dx>0&&inJ){setLastApp('biz');''')
+open(P, 'w', encoding='utf-8').write(s); print('patched 11 OK')

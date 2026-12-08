@@ -559,7 +559,7 @@ main{gap:10px}
 <div class="lg-note">הנתונים שלך פרטיים. רק אתה רואה אותם.</div>
 </div></div>
 
-<div class="topbar"><div class="switcher" id="switcher" hidden><button data-app="biz" aria-pressed="false">העסק</button><button data-app="journal" aria-pressed="false">יומן</button></div><button class="kebab" id="menuBtn" data-act="menu" aria-label="תפריט"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button></div>
+<div class="topbar"><div class="switcher" id="switcher" hidden><button data-app="journal" aria-pressed="false">יומן</button><button data-app="biz" aria-pressed="false">העסק</button></div><button class="kebab" id="menuBtn" data-act="menu" aria-label="תפריט"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button></div>
 <div id="journalHost" hidden></div>
 <div id="todayHost" hidden></div>
 <div id="app">
@@ -4110,8 +4110,8 @@ $('todayHost').addEventListener('click',e=>{const b=e.target.closest('[data-td]'
   document.addEventListener('touchend',e=>{if(x0===null||!ok)return;const t=e.changedTouches[0],dx=t.clientX-x0,dy=t.clientY-y0;x0=null;
     if(Math.abs(dx)<70||Math.abs(dx)<Math.abs(dy)*2||Date.now()-t0>800||blocked(e.target)||!S.isOwner)return;
     const inJ=S.view==='journal';
-    if(dx>0&&!inJ){setLastApp('journal');navTo('journal')}
-    else if(dx<0&&inJ){setLastApp('biz');navTo(S.lastBudgetView&&S.lastBudgetView!=='journal'?S.lastBudgetView:'home')}
+    if(dx<0&&!inJ){setLastApp('journal');navTo('journal')}
+    else if(dx>0&&inJ){setLastApp('biz');navTo(S.lastBudgetView&&S.lastBudgetView!=='journal'?S.lastBudgetView:'home')}
   },{passive:true});
 })();
 
@@ -4153,7 +4153,7 @@ render();
     if(udb){BOOK='biz';S.rawDb=udb;S.db=prefixDb(udb,'b-');document.documentElement.classList.add('biz')}
     const h0=(location.hash||'').replace('#','');
     if(h0==='journal'||h0==='start'||h0==='finish'){S.view='journal';S.stack=[{view:'journal',txCat:null,txFilter:'all',y:0}]}
-    else if(last==='journal'){S.view='journal';S.stack=[{view:'journal',txCat:null,txFilter:'all',y:0}]}
+    else if(h0!=='biz'){S.view='journal';S.stack=[{view:'journal',txCat:null,txFilter:'all',y:0}]}
     ensureJournal();
   }
   
