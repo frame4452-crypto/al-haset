@@ -1179,6 +1179,7 @@ input,textarea,select{border-color:var(--line);border-radius:12px;background:#F6
       <label for="fEnd">סיום<input id="fEnd" type="time"></label>
     </div>
     <div class="calcline" id="hoursLine"></div>
+    <div class="calcline" id="restLine"></div>
     <div class="timerow">
       <label for="fLunch">צהריים התחילו<input id="fLunch" type="time"></label>
       <label for="fLunchLen">משך הארוחה (דק׳)<input id="fLunchLen" type="number" inputmode="numeric" min="0" placeholder="45"></label>
@@ -1348,6 +1349,26 @@ function minutesOf(e){
 }
 const OT_MULTS=[1.25,1.5,2,2.5,3,3.5]; // hours 1-6 beyond 11; from the 7th hour on: 4
 function travelMin(e){ return e.travel!=null&&e.travel!=='' ? Number(e.travel)||0 : (Number(e.travelTo)||0)+(Number(e.travelBack)||0); }
+// ACT: 11 hours between the end of one day and the start of the next (Thursday to Friday: 10),
+// for consecutive days of the same production. Shortened rest, counted in quarter-hours rounded up:
+// first hour by occurrence in the production (50% / 100% / 125%), second hour 125%, third 150%,
+// fourth 250%, fifth and on 500% of the hourly value.
+function prevKeyOf(k){ const d=new Date(k+'T12:00:00'); d.setDate(d.getDate()-1); return keyOf(d); }
+function sameProd(a,b){ const pa=(a.project||'').trim(), pb=(b.project||'').trim(); if(pa||pb) return pa===pb; const ca=(a.client||'').trim(); return !!ca&&ca===(b.client||'').trim(); }
+function restShort(k,e){
+  if(!e||!e.start||e.cancelled) return null; const pk=prevKeyOf(k), p=days[pk];
+  if(!p||!p.start||!p.end||p.cancelled||!sameProd(p,e)) return null;
+  const toM=x=>{ const [h,m]=x.split(':').map(Number); return h*60+m; };
+  const rest=1440+toM(e.start)-(toM(p.start)+minutesOf(p)), req=new Date(pk+'T12:00:00').getDay()===4?600:660;
+  return {req,rest,short:Math.max(0,req-rest),pk};
+}
+function restPay(k,e,hourly){
+  const r=restShort(k,e); if(!r||r.short<=0) return null; const q=Math.ceil(r.short/15);
+  const n=Object.keys(days).filter(x=>x<k&&sameProd(days[x],e)).filter(x=>{ const z=restShort(x,days[x]); return z&&z.short>0; }).length+1;
+  const first=[0.5,1,1.25][Math.min(n,3)-1]; let amt=0;
+  for(let j=0;j<q;j++){ const h=Math.floor(j/4); amt+=hourly*(h===0?first:h===1?1.25:h===2?1.5:h===3?2.5:5)/4; }
+  return {...r,q,n,first,amt};
+}
 function keyFor(e){ if(e&&e.date) return e.date; for(const k in days) if(days[k]===e) return k; return editingKey||keyOf(todayDate()); }
 // how many times (in the last 20 drama shoot days with this client, this day included) the day ran past 12 hours
 function ot12Count(k,e){
@@ -1415,10 +1436,11 @@ function calcPay(e){
   const rKm=R(kmAmt), rToll=R(toll), rPark=R(park), rEquip=R(equip), rMisc=R(misc), rDisc=R(disc);
   const rItemsAmt=rItems.reduce((a,i)=>a+i.amt,0), rItemsSaved=rItems.reduce((a,i)=>a+i.full-i.amt,0);
   const meal=ACT.mealPay(ptype,e,hourly), rMealDelay=R(meal.delayAmt), rMealShort=R(meal.shortAmt);
-  const rSub=rBase+rOt+rNight+rMealDelay+rMealShort+rTrav.amt+rKm+rToll+rPark+rEquip+rMisc+rItemsAmt;
+  const rest=restPay(dk,e,hourly), rRest=R(rest?rest.amt:0);
+  const rSub=rBase+rOt+rNight+rMealDelay+rMealShort+rRest+rTrav.amt+rKm+rToll+rPark+rEquip+rMisc+rItemsAmt;
   let otWaived=0;
   if(flat){ const full=calcPay({...e,otMode:'tiered'}); otWaived=(full.ot+full.night)-(rOt+rNight); }
-  return {meal,mealDelay:rMealDelay,mealShort:rMealShort,ptype,dayH:DM/60,nightHrs,nightAd,roundUp:T.round==='up',otWaived,discShek:R(discShek),rate0:R(rate0),pct,pctDisc:R(rate0)-R(rate),rate:R(rate),hourly,mins,can75,use75,base:rBase,otMin,q,tiers:rTiers,ot:rOt,trav:rTrav,travelSum:rTrav.amt,nightReg,nightOt:nightOtQ.length,night:rNight,kmAmt:rKm,toll:rToll,park:rPark,equip:rEquip,misc:rMisc,items:rItems,itemsAmt:rItemsAmt,itemsSaved:rItemsSaved,sub:rSub,disc:rDisc,total:rSub-rDisc};
+  return {rest,restAmt:rRest,meal,mealDelay:rMealDelay,mealShort:rMealShort,ptype,dayH:DM/60,nightHrs,nightAd,roundUp:T.round==='up',otWaived,discShek:R(discShek),rate0:R(rate0),pct,pctDisc:R(rate0)-R(rate),rate:R(rate),hourly,mins,can75,use75,base:rBase,otMin,q,tiers:rTiers,ot:rOt,trav:rTrav,travelSum:rTrav.amt,nightReg,nightOt:nightOtQ.length,night:rNight,kmAmt:rKm,toll:rToll,park:rPark,equip:rEquip,misc:rMisc,items:rItems,itemsAmt:rItemsAmt,itemsSaved:rItemsSaved,sub:rSub,disc:rDisc,total:rSub-rDisc};
 }
 function totalsFor(r){
   let inc=0,hrs=0,n=0;
@@ -1619,6 +1641,9 @@ function updAct(e){
   $('actLine').textContent= e.ptype==='drama' ? `לפי אקט: נוספות 150% עד 12 שעות, ומעבר לזה לפי מספר החריגות${n?` (זו חריגה מספר ${Math.min(n,4)}${n>4?'+':''} ב־20 ימי צילום של ההפקה)`:''}${n&&!$('fProject').value.trim()?'. כדי שהספירה תהיה לפי ההפקה, כתבו את שם הפרויקט למעלה':''}. לילה +20% מ־${ACT.isSummer(editingKey)?'22:00':'20:00'}.`
     : e.ptype==='ad' ? 'לפי אקט: שעות 13–14 ב־150%, 15 ב־200%, 16–17 ב־250%, 18 ב־300%, מ־19 ב־350%. אחרי חצות +20% מהיומית.'
     : 'לפי אקט: נוספות 125% עד 400%, לילה +20%.';
+  { const kk=editingKey||keyOf(todayDate()), r=restShort(kk,{...e,client:$('fClient').value.trim(),project:$('fProject').value.trim()});
+    $('restLine').textContent=!r?'':r.short>0?`מנוחה מאתמול: ${hm(r.rest)} שעות, פחות מ־${r.req/60} שעות לפי אקט. מגיע פיצוי`:`מנוחה מאתמול: ${hm(r.rest)} שעות (לפחות ${r.req/60} לפי אקט)`;
+    $('restLine').style.color=r&&r.short>0?'var(--bad,#CF2F57)':''; }
   { const M=ACT.MEAL[ACT.typeOf(e.ptype)], ml=ACT.mealPay(e.ptype,e,0); $('fLunchLen').placeholder=String(M.len);
     $('lunchLine').textContent=!e.start?'':!e.lunch?`לפי אקט הצהריים צריכים להתחיל עד ${ml.deadline}`+(e.ptype==='ad'?' (7 שעות אחרי ארוחת בוקר, בהנחה שהייתה בתחילת היום)':''):ml.delay?`איחור של ${ml.delay} דקות בצהריים (היה צריך עד ${ml.deadline})`:`הצהריים היו בזמן (עד ${ml.deadline})`;
     const raw=e.lunch&&e.start?Math.max(0,((ACT.mealPay(e.ptype,{...e,grace:false},0).delay))):0; $('wGrace').hidden=!(raw>0&&raw<=15&&e.ptype!=='ad'); }
@@ -1644,6 +1669,7 @@ function updHours(){
   if(c.night&&c.nightAd) h+=`<div class="r"><span>עבודה אחרי חצות <small>· 20% מהיומית</small></span><span>${money(c.night)}</span></div>`;
   else if(c.night&&c.ptype==='drama') h+=`<div class="r"><span>תוספת לילה 20% <small>· ${c.nightHrs} שעות (כל שעה שהתחילה)</small></span><span>${money(c.night)}</span></div>`;
   else if(c.night) h+=`<div class="r"><span>תוספת לילה 20% <small>· ${hm((c.nightReg+c.nightOt)*15)} שעות לילה${c.nightOt?` (מתוכן ${hm(c.nightOt*15)} נוספות)`:''}</small></span><span>${money(c.night)}</span></div>`;
+  if(c.restAmt) h+=`<div class="r"><span>מנוחה קצרה מאתמול <small>· ${hm(c.rest.rest)} במקום ${c.rest.req/60} שעות · פעם ${c.rest.n} בהפקה</small></span><span>${money(c.restAmt)}</span></div>`;
   if(c.mealDelay) h+=`<div class="r"><span>איחור בארוחת צהריים <small>· ${c.meal.delay} דק׳${c.meal.paidDelay!==c.meal.delay?` (${c.meal.paidDelay} לתשלום)`:''} · ${Math.round(c.meal.delayPct*100)}% משעה</small></span><span>${money(c.mealDelay)}</span></div>`;
   if(c.mealShort) h+=`<div class="r"><span>ארוחה שקוצרה <small>· ${c.meal.short} דק׳ · פי 2</small></span><span>${money(c.mealShort)}</span></div>`;
   {const t=c.trav; if(t.m) h+=`<div class="r"><span>נסיעה <small>· ${hm(t.m)}${t.q?` · ${hm(t.q*15)} לתשלום ב-100%`:' · עד שעתיים, ללא חיוב'}</small></span><span>${money(t.amt)}</span></div>`;}
@@ -2066,6 +2092,7 @@ async function drawReport(e,k){
   for(const t of c.tiers){ const name=t.label; row(name,`${Math.round(t.m*100)}% · ${hm(t.q*15)}`,money(t.amt)); }
   if(c.night) row(c.nightAd?'עבודה אחרי חצות':'תוספת לילה',c.nightAd?'20% מהיומית':c.ptype==='drama'?`20% · ${c.nightHrs} שעות`:`20% · ${hm((c.nightReg+c.nightOt)*15)} שעות`,money(c.night));
   }
+  if(c.restAmt) row('מנוחה קצרה בין ימי צילום',`${hm(c.rest.rest)} במקום ${c.rest.req/60} שעות`,money(c.restAmt));
   if(c.mealDelay) row('איחור בארוחת צהריים',`${c.meal.delay} דק׳ · ${Math.round(c.meal.delayPct*100)}%`,money(c.mealDelay));
   if(c.mealShort) row('ארוחה שקוצרה',`${c.meal.short} דק׳ · פי 2`,money(c.mealShort));
   if(c.trav.amt) row('זמן נסיעה',`${hm(c.trav.q*15)} מעבר לשעתיים`,money(c.trav.amt));

@@ -445,3 +445,46 @@ rep('''    if(dx>0&&!inJ){setLastApp('journal');navTo('journal')}
     else if(dx<0&&inJ){setLastApp('biz');''', '''    if(dx<0&&!inJ){setLastApp('journal');navTo('journal')}
     else if(dx>0&&inJ){setLastApp('biz');''')
 open(P, 'w', encoding='utf-8').write(s); print('patched 11 OK')
+# ---------- short rest between consecutive days of the same production ----------
+s = open(P, encoding='utf-8').read()
+rep('''function keyFor(e){''', '''// ACT: 11 hours between the end of one day and the start of the next (Thursday to Friday: 10),
+// for consecutive days of the same production. Shortened rest, counted in quarter-hours rounded up:
+// first hour by occurrence in the production (50% / 100% / 125%), second hour 125%, third 150%,
+// fourth 250%, fifth and on 500% of the hourly value.
+function prevKeyOf(k){ const d=new Date(k+'T12:00:00'); d.setDate(d.getDate()-1); return keyOf(d); }
+function sameProd(a,b){ const pa=(a.project||'').trim(), pb=(b.project||'').trim(); if(pa||pb) return pa===pb; const ca=(a.client||'').trim(); return !!ca&&ca===(b.client||'').trim(); }
+function restShort(k,e){
+  if(!e||!e.start||e.cancelled) return null; const pk=prevKeyOf(k), p=days[pk];
+  if(!p||!p.start||!p.end||p.cancelled||!sameProd(p,e)) return null;
+  const toM=x=>{ const [h,m]=x.split(':').map(Number); return h*60+m; };
+  const rest=1440+toM(e.start)-(toM(p.start)+minutesOf(p)), req=new Date(pk+'T12:00:00').getDay()===4?600:660;
+  return {req,rest,short:Math.max(0,req-rest),pk};
+}
+function restPay(k,e,hourly){
+  const r=restShort(k,e); if(!r||r.short<=0) return null; const q=Math.ceil(r.short/15);
+  const n=Object.keys(days).filter(x=>x<k&&sameProd(days[x],e)).filter(x=>{ const z=restShort(x,days[x]); return z&&z.short>0; }).length+1;
+  const first=[0.5,1,1.25][Math.min(n,3)-1]; let amt=0;
+  for(let j=0;j<q;j++){ const h=Math.floor(j/4); amt+=hourly*(h===0?first:h===1?1.25:h===2?1.5:h===3?2.5:5)/4; }
+  return {...r,q,n,first,amt};
+}
+function keyFor(e){''')
+rep('''  const meal=ACT.mealPay(ptype,e,hourly), rMealDelay=R(meal.delayAmt), rMealShort=R(meal.shortAmt);
+  const rSub=rBase+rOt+rNight+rMealDelay+rMealShort+''', '''  const meal=ACT.mealPay(ptype,e,hourly), rMealDelay=R(meal.delayAmt), rMealShort=R(meal.shortAmt);
+  const rest=restPay(dk,e,hourly), rRest=R(rest?rest.amt:0);
+  const rSub=rBase+rOt+rNight+rMealDelay+rMealShort+rRest+''')
+rep('''  return {meal,mealDelay:rMealDelay,''', '''  return {rest,restAmt:rRest,meal,mealDelay:rMealDelay,''')
+rep('''  if(c.mealDelay) h+=`<div class="r"><span>איחור בארוחת צהריים''', '''  if(c.restAmt) h+=`<div class="r"><span>מנוחה קצרה מאתמול <small>· ${hm(c.rest.rest)} במקום ${c.rest.req/60} שעות · פעם ${c.rest.n} בהפקה</small></span><span>${money(c.restAmt)}</span></div>`;
+  if(c.mealDelay) h+=`<div class="r"><span>איחור בארוחת צהריים''')
+rep('''  if(c.mealDelay) row('איחור בארוחת צהריים',''', '''  if(c.restAmt) row('מנוחה קצרה בין ימי צילום',`${hm(c.rest.rest)} במקום ${c.rest.req/60} שעות`,money(c.restAmt));
+  if(c.mealDelay) row('איחור בארוחת צהריים',''')
+rep('''    <div class="calcline" id="hoursLine"></div>
+    <div class="timerow">
+      <label for="fLunch">''', '''    <div class="calcline" id="hoursLine"></div>
+    <div class="calcline" id="restLine"></div>
+    <div class="timerow">
+      <label for="fLunch">''')
+rep('''  { const M=ACT.MEAL[ACT.typeOf(e.ptype)], ml=''', '''  { const kk=editingKey||keyOf(todayDate()), r=restShort(kk,{...e,client:$('fClient').value.trim(),project:$('fProject').value.trim()});
+    $('restLine').textContent=!r?'':r.short>0?`מנוחה מאתמול: ${hm(r.rest)} שעות, פחות מ־${r.req/60} שעות לפי אקט. מגיע פיצוי`:`מנוחה מאתמול: ${hm(r.rest)} שעות (לפחות ${r.req/60} לפי אקט)`;
+    $('restLine').style.color=r&&r.short>0?'var(--bad,#CF2F57)':''; }
+  { const M=ACT.MEAL[ACT.typeOf(e.ptype)], ml=''')
+open(P, 'w', encoding='utf-8').write(s); print('patched 12 OK')
