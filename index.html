@@ -980,6 +980,24 @@ input,textarea,select{border-color:var(--line);border-radius:12px;background:#F6
 #sheet .tp{display:flex;flex-direction:column;gap:8px}
 #sheet .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #sheet .two>label{min-width:0}
+#sheet .two:has(.rolef){grid-template-columns:1fr}
+.rolebtn{display:flex;align-items:center;gap:8px;width:100%;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:9px 12px;font:inherit;text-align:right;cursor:pointer}
+.rolebtn b{font-size:15px;color:var(--ink)}
+.rolebtn small{flex:1;font-size:12.5px;color:var(--muted);text-align:left}
+.rolebtn i{font-style:normal;font-size:18px;color:var(--muted);transition:transform .15s}
+.rolebtn[aria-expanded="true"]{border-color:var(--accent)}
+.rolebtn[aria-expanded="true"] i{transform:rotate(-90deg)}
+.rolepick{display:flex;flex-direction:column;gap:4px;background:var(--bg);border-radius:12px;padding:6px}
+.rolepick .dh{display:flex;align-items:center;gap:8px;width:100%;border:0;background:var(--surface);border-radius:10px;padding:8px 12px;font:inherit;font-weight:700;font-size:14px;color:var(--ink);text-align:right;cursor:pointer}
+.rolepick .dh small{flex:1;font-weight:400;font-size:12px;color:var(--muted)}
+.rolepick .dh i{font-style:normal;color:var(--muted);transition:transform .15s}
+.rolepick .dh[aria-expanded="true"]{background:var(--accent);color:#fff}
+.rolepick .dh[aria-expanded="true"] small,.rolepick .dh[aria-expanded="true"] i{color:#fff}
+.rolepick .dh[aria-expanded="true"] i{transform:rotate(-90deg)}
+.rolepick .rl{display:flex;flex-direction:column;gap:2px;padding:2px 6px 6px}
+.rolepick .rl button{display:flex;justify-content:space-between;gap:8px;border:0;background:transparent;border-radius:8px;padding:8px 10px;font:inherit;font-size:14px;color:var(--ink);text-align:right;cursor:pointer}
+.rolepick .rl button span{color:var(--muted);font-size:13px}
+.rolepick .rl button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);font-weight:700}
 #sheet label{font-size:13px;gap:2px}
 #sheet input,#sheet select,#sheet textarea{padding:8px 10px;font-size:15px}
 #sheet select{text-overflow:ellipsis}
@@ -1109,9 +1127,11 @@ input,textarea,select{border-color:var(--line);border-radius:12px;background:#F6
     <label for="fType">סוג ההפקה
       <select id="fType"><option value="drama">דרמה וקולנוע (10.5 שעות)</option><option value="docu">דוקו (11 שעות)</option><option value="ad">פרסומת / פרומו (12 שעות)</option></select>
     </label>
-    <label for="fRole">התפקיד ביום הזה
-      <select id="fRole"></select>
-    </label>
+    <div class="field rolef"><span>התפקיד ביום הזה</span>
+      <input type="hidden" id="fRole">
+      <button type="button" class="rolebtn" id="fRoleBtn" aria-expanded="false"><b id="fRoleName">בחרו תפקיד</b><small id="fRoleRate"></small><i aria-hidden="true">‹</i></button>
+      <div class="rolepick" id="rolePick" hidden></div>
+    </div>
 </div>
     <label class="check" id="wOneDay" for="fOneDay"><input type="checkbox" id="fOneDay"><span>הפקה חד־יומית (לא פרסומת)</span></label>
     </div>
@@ -1548,7 +1568,7 @@ function openDay(k){ try{showRateErr(false)}catch(_){} try{showTab('')}catch(_){
   $('shHol').hidden=!hol; $('shHol').textContent=hol;
   $('fProject').value=e.project||''; $('fClient').value=e.client||''; $('fPlace').value=e.place||''; $('fNotes').value=e.notes||''; $('fStart').value=e.start||''; $('fEnd').value=e.end||''; $('fRate').value=e.dayRate??''; $('f75').checked=!!e.is75; $('fTrav').value=String(Math.min(480,Math.round(travelMin(e)/5)*5));
   $('fLunch').value=e.lunch||''; $('fLunchLen').value=e.lunchLen??''; $('fGrace').checked=!!e.grace;
-  $('fRole').innerHTML=ACT.optionsHtml(e.role||defRole(e.project,e.client)); roleTouched=false;
+  setRole(e.role||defRole(e.project,e.client)); roleTouched=false;
   typeTouched=false; $('fType').value=e.ptype?ACT.typeOf(e.ptype):(days[k]&&days[k].dayRate?'docu':defType(e.client)); $('fOneDay').checked=!!e.oneDay; $('fExc').checked=!!e.actExc;
   $('fKm').value=e.km??''; $('fToll').value=e.toll??''; $('fPark').value=e.park??'';
   $('fOdo1').value=e.odoStart??''; $('fOdo2').value=e.odoEnd??''; updOdo(false);
@@ -1589,6 +1609,7 @@ function defRole(project,client){
   return (pr&&pick(d=>(d.project||'').trim()===pr))||(cl&&pick(d=>(d.client||'').trim()===cl))||window.__role||'';
 }
 function updAct(e){
+  { const v=$('fRole').value; if(v&&ACT.ROLE[v]) $('fRoleRate').textContent=[ACT.ROLE[v].dept,roleRateTxt(v)].filter(Boolean).join(' · '); }
   const T=ACT.TYPES[ACT.typeOf(e.ptype)];
   $('wOneDay').hidden=e.ptype==='ad';
   $('fRateLbl').textContent=`תעריף יומי ל־${T.dayMin/60} שעות (₪)`;
@@ -1730,6 +1751,19 @@ $('f75').addEventListener('change',updHours); $('fTrav').addEventListener('chang
 $('fProject').addEventListener('input',updHours);
 for(const id of ['fLunch','fLunchLen','fGrace']){ $(id).addEventListener('input',updHours); $(id).addEventListener('change',updHours); }
 let typeTouched=false, roleTouched=false; $('fType').addEventListener('change',()=>{ typeTouched=true; });
+// role picker: departments that open in place, one at a time
+let roleDept=-1;
+function roleRateTxt(id){ const m=ACT.minRate(id,$('fOneDay').checked,$('fType').value); return m?'מינימום ₪'+m.toLocaleString('he-IL'):''; }
+function setRole(id){ $('fRole').value=id||''; const r=ACT.ROLE[id]; $('fRoleName').textContent=r?r.label:'בחרו תפקיד'; $('fRoleRate').textContent=r?[r.dept,roleRateTxt(id)].filter(Boolean).join(' · '):''; closeRolePick(); }
+function closeRolePick(){ $('rolePick').hidden=true; $('fRoleBtn').setAttribute('aria-expanded','false'); }
+function renderRolePick(){ const cur=$('fRole').value;
+  $('rolePick').innerHTML=ACT.DEPTS.map(([dept,list],i)=>{ const open=i===roleDept, has=list.some(r=>r[0]===cur);
+    return `<button type="button" class="dh" data-dept="${i}" aria-expanded="${open}">${dept}<small>${has&&!open?(ACT.ROLE[cur]||{}).label||'':list.length+' תפקידים'}</small><i aria-hidden="true">‹</i></button>`+(open?`<div class="rl">${list.map(r=>`<button type="button" data-role="${r[0]}" aria-pressed="${r[0]===cur}">${r[1]}<span>${roleRateTxt(r[0])}</span></button>`).join('')}</div>`:''); }).join('')
+    +`<button type="button" class="dh" data-role="other" aria-expanded="false">${ACT.ROLE.other.label}<small></small><i aria-hidden="true"></i></button>`; }
+$('fRoleBtn').addEventListener('click',()=>{ if(!$('rolePick').hidden){ closeRolePick(); return; } const cur=$('fRole').value; roleDept=ACT.DEPTS.findIndex(([,l])=>l.some(r=>r[0]===cur)); renderRolePick(); $('rolePick').hidden=false; $('fRoleBtn').setAttribute('aria-expanded','true'); });
+$('rolePick').addEventListener('click',ev=>{ const d=ev.target.closest('[data-dept]'); if(d){ const i=Number(d.dataset.dept); roleDept=roleDept===i?-1:i; renderRolePick(); return; }
+  const b=ev.target.closest('[data-role]'); if(!b) return; setRole(b.dataset.role); $('fRole').dispatchEvent(new Event('change')); });
+for(const id of ['fType','fOneDay']) $(id).addEventListener('change',()=>{ const v=$('fRole').value; if(v) $('fRoleRate').textContent=[(ACT.ROLE[v]||{}).dept,roleRateTxt(v)].filter(Boolean).join(' · '); });
 $('fRole').addEventListener('change',()=>{ roleTouched=true; updHours(); showRateErr(rateBad()); });
 for(const id of ['fType','fOneDay','fExc']) $(id).addEventListener('change',()=>{ updHours(); showRateErr(rateBad()); });
 $('fOtFlat').addEventListener('input',updHours);
@@ -1748,7 +1782,7 @@ function lastEntryFor(client){
 function suggestRate(){
   const le=lastEntryFor($('fClient').value), saved=days[editingKey];
   if(false){ const f=false; $('fOtMode').value=f?'flat':'tiered'; $('fOtFlat').value=f?(le.e.otFlat??''):''; $('otFlatWrap').hidden=!f; updHours(); }
-  if(!roleTouched&&(!days[editingKey]||!days[editingKey].role)){ const r=defRole($('fProject').value,$('fClient').value); if(r&&$('fRole').value!==r){ $('fRole').value=r; showRateErr(rateBad()); } }
+  if(!roleTouched&&(!days[editingKey]||!days[editingKey].role)){ const r=defRole($('fProject').value,$('fClient').value); if(r&&$('fRole').value!==r){ setRole(r); showRateErr(rateBad()); } }
   if(!typeTouched&&(!days[editingKey]||!days[editingKey].dayRate)){ const t=defType($('fClient').value); if($('fType').value!==t){ $('fType').value=t; updHours(); } }
   const b=lastRateFor($('fClient').value);
   $('rateHint').textContent='';
