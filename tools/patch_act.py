@@ -488,3 +488,8 @@ rep('''  { const M=ACT.MEAL[ACT.typeOf(e.ptype)], ml=''', '''  { const kk=editin
     $('restLine').style.color=r&&r.short>0?'var(--bad,#CF2F57)':''; }
   { const M=ACT.MEAL[ACT.typeOf(e.ptype)], ml=''')
 open(P, 'w', encoding='utf-8').write(s); print('patched 12 OK')
+# ---------- calendar: leave room above the month summary bar ----------
+s = open(P, encoding='utf-8').read()
+rep('''const avail=window.innerHeight-top-10-(sb?sb.offsetHeight:0); const ch=Math.max(44,Math.floor(avail/rows));''',
+'''const gs=getComputedStyle(g), gap=parseFloat(gs.rowGap)||0, card=g.parentElement?parseFloat(getComputedStyle(g.parentElement).paddingBottom)||0:0; const avail=window.innerHeight-top-28-card-(sb?sb.offsetHeight:0)-gap*(rows-1); const ch=Math.max(44,Math.floor(avail/rows));''')
+open(P, 'w', encoding='utf-8').write(s); print('patched 13 OK')
