@@ -1,5 +1,8 @@
 import re,sys
 src=open('src/friends.html',encoding='utf-8').read()
+import sys as _s; _s.path.insert(0,'/home/claude')
+from journal_swap import swap
+src=swap(src)
 rep={'#2F5BEA':'#E8542F','#EEF2FF':'#FFF0EA','#0E7490':'#C8234E','#E0F2F1':'#FCE7EC','#D3EDF3':'#FCE7EC','#5CC4D9':'#FF8A6B','#163A44':'#3D1F18'}
 src=src.replace('if(!S.categories.length)html+=setupCard();','if(!S.categories.length&&typeof setupCard==="function")html+=setupCard();')
 for a,b in rep.items(): src=re.sub(re.escape(a),b,src,flags=re.I)
