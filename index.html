@@ -470,6 +470,9 @@ html.in-today body{background:#F6F7FB}
 .td-shift.plan .td-btn.wz{background:#E0F5FF;color:#0369A1}
 .td-q{font-size:13px;background:rgba(255,255,255,.16);border-radius:12px;padding:8px 10px}
 .td-row{display:flex;align-items:center;gap:10px}
+.td-gbar{display:block;height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.td-gbar i{display:block;height:100%;border-radius:99px;background:var(--accent)}
+.td-goal .td-hrow b{font-size:15px}
 .td-wz{width:40px;height:40px;flex:none;border-radius:12px;background:#E0F5FF;color:#0369A1;display:grid;place-items:center}
 .td-job.done .td-dt{background:#EEF1F6;color:#64748B}
 .td-job.canc{opacity:.55}
@@ -518,6 +521,7 @@ main{gap:10px}
 .hr-bar i{position:absolute;inset-inline-start:0;top:0;bottom:0;border-radius:99px;background:#fff}
 .hr-line{display:flex;justify-content:space-between;gap:8px;font-size:13px;opacity:.95;flex-wrap:wrap}
 .hr-line b{font-weight:600}
+.hr-warn{align-self:flex-start;font-size:12.5px;font-weight:600;background:#FFF4E5;color:#9A3412;border-radius:99px;padding:3px 10px}
 .cgrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:0}
 .ctile{background:var(--surface);border-radius:16px;box-shadow:var(--shadow);padding:7px 3px 6px;gap:2px;font:inherit;color:var(--ink)}
 .ctile[hidden]{display:none}
@@ -608,6 +612,7 @@ main{gap:10px}
 
 <!-- journal -->
 <template id="jTpl"><style>
+.goal-set{border:1px dashed var(--accent);background:var(--accent-soft);color:var(--accent);border-radius:10px;padding:6px 10px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;align-self:flex-start}
 #sheet .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #sheet .two>label{min-width:0}
 #sheet .two:has(.rolef){grid-template-columns:1fr}
@@ -1679,7 +1684,7 @@ function updSumBar(tot){ const b=$('sumBar'); if(!b) return; lastSumTot=tot; b.h
   let pr=b.querySelector('.sb-prog'); if(!pr){ pr=document.createElement('span'); pr.className='sb-prog'; pr.innerHTML='<i></i>'; b.appendChild(pr); }
   pr.hidden=!g; if(g){ const pct=Math.max(0,Math.min(100,cur/g.net*100)); pr.firstChild.style.width=pct.toFixed(1)+'%'; pr.classList.toggle('done',cur>=g.net-0.5); }
   $('sumBarTxt').innerHTML=(g?`<b>₪${nf.format(Math.round(cur))}</b> מתוך ₪${nf.format(Math.round(g.net))}${cur>=g.net-0.5?' ✓':''}`:`הכנסות <b>${esc(inc)}</b>`)+`${tot>0.5?` · חייבים <b class="o">₪${nf.format(Math.round(tot))}</b>`:''}`;
-  { const el=$('incGoal'); if(el){ if(!g){ el.hidden=true; } else { el.hidden=false; const left=g.net-cur, pct=Math.round(cur/g.net*100), avg=T.n?cur/T.n:0;
+  { const el=$('incGoal'); if(el){ if(!g){ el.hidden=false; el.innerHTML='<button type="button" class="goal-set" data-goal="1">🎯 קביעת יעד הכנסה לחודש</button>'; } else { el.hidden=false; const left=g.net-cur, pct=Math.round(cur/g.net*100), avg=T.n?cur/T.n:0;
       el.innerHTML=`<span class="gl-bar"><i style="width:${Math.max(0,Math.min(100,cur/g.net*100)).toFixed(1)}%"></i></span><span>יעד החודש מתקציב העסק: <b>₪${nf.format(Math.round(g.net))}</b></span><span>`+(left>0.5?`הושג <b>${pct}%</b> · נשאר <b class="o">₪${nf.format(Math.round(left))}</b>`+(avg>0?` · בערך ${Math.ceil(left/avg)===1?'יום עבודה אחד':Math.ceil(left/avg)+' ימי עבודה'} לפי הממוצע שלך החודש`:''):`<b>הגעת ליעד ✓</b> · מעבר ליעד: <b>₪${nf.format(Math.round(-left))}</b>`)+`</span>`; } } } $('sumTitle').textContent='סיכום החודש · '+$('mTitle').textContent; }
 function openSum(){ if(!$('sumScrim').classList.contains('open')){ $('sumScrim').classList.add('open'); $('sumScrim').querySelector('.sheet').scrollTop=0; guard(()=>$('sumScrim').classList.remove('open')); } }
 function renderDebts(){
@@ -2823,6 +2828,7 @@ function clockAction(kind){
 }
 $('clockBtn').onclick=()=>clockAction();
 $('sumBar').onclick=openSum;
+$('incGoal').addEventListener('click',ev=>{ if(!ev.target.closest('[data-goal]')) return; $('sumScrim').classList.remove('open'); unguard(); setTimeout(()=>window.__goGoal&&window.__goGoal(),60); });
 $('sumClose').onclick=()=>{ $('sumScrim').classList.remove('open'); unguard(); };
 $('sumScrim').addEventListener('click',ev=>{ if(ev.target===$('sumScrim')){ $('sumScrim').classList.remove('open'); unguard(); } });
 try{ (o=>{ window.__J=o; })({ HEB_MONTHS, WD, get days(){return days;}, debtList, openShift, plannedToday, liveCalc, lastRateFor, clockAction, openDay, jobKeys, localKey, nowHM, isR, isCanc, billOf, payState, wazeUrl, gmapUrl, isUrl, fromKey, heb, gem, hebMonthName,
@@ -2889,6 +2895,46 @@ function money(n,signed){n=Math.round((Number(n)||0)*100)/100;const sign=n<0?'-'
 const sum=a=>a.reduce((s,t)=>s+(Number(t.amount)||0),0);
 const sortByOrder=(a,b)=>((a.order??999)-(b.order??999))||String(a.name).localeCompare(String(b.name),'he');
 const cat=id=>S.categories.find(c=>c.id===id);
+const ICONS={
+ cart:'<path d="M3 4h2l2.4 10.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21 8H6.2"/><circle cx="9" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/>',
+ home:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+ bolt:'<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
+ city:'<path d="M3 21h18"/><path d="M5 21V5l7-2v18"/><path d="M12 9h7v12"/><path d="M8 8h1M8 12h1M8 16h1M15 13h1M15 17h1"/>',
+ bus:'<rect x="5" y="3" width="14" height="15" rx="2"/><path d="M5 11h14M8 21v-3M16 21v-3"/><circle cx="8.5" cy="14.5" r=".8"/><circle cx="15.5" cy="14.5" r=".8"/>',
+ school:'<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2.2 9 2.2 12 0v-5"/>',
+ heart:'<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>',
+ shirt:'<path d="M8 3L3 6l2 4 3-1v12h8V9l3 1 2-4-5-3c-1 2-2.4 3-4 3S9 5 8 3z"/>',
+ candles:'<path d="M5 21h14"/><rect x="7.5" y="10" width="3" height="11"/><rect x="13.5" y="10" width="3" height="11"/><path d="M9 7.5c-1-1 0-3 0-3s1 2 0 3zM15 7.5c-1-1 0-3 0-3s1 2 0 3z"/>',
+ box:'<rect x="5" y="8" width="14" height="13" rx="2"/><path d="M10 12h4"/><circle cx="12" cy="4.5" r="2"/>',
+ phone:'<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/>',
+ shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+ wrench:'<path d="M15 4a5 5 0 0 0-4.6 6.9L4 17.3V20h2.7l6.4-6.4A5 5 0 0 0 20 9l-3 1-2-2 1-3z"/>',
+ dots:'<circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/>',
+ wallet:'<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M16 14.5h2"/>',
+ briefcase:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2M3 12h18"/>',
+ baby:'<circle cx="12" cy="12" r="8.5"/><path d="M9 14c1.5 1.5 4.5 1.5 6 0"/><circle cx="9.5" cy="10" r=".7"/><circle cx="14.5" cy="10" r=".7"/>',
+ gift:'<rect x="4" y="10" width="16" height="10"/><path d="M3 7h18v3H3zM12 7v13M12 7c-2-4-6-3-5 0M12 7c2-4 6-3 5 0"/>',
+ camera:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+ food:'<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 2-2 6 0 8v10"/>',
+ drop:'<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
+ flame:'<path d="M12 21a6 6 0 0 0 6-6c0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-3-2 2-3 4-3 7a6 6 0 0 0 6 6z"/>',
+ scissors:'<circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M8 8.5L20 17M8 15.5L20 7"/>',
+ star:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+ users:'<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c3 0 6 1.8 6 5"/>',
+ user:'<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7"/>',
+ bank:'<path d="M3 9l9-5 9 5z"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
+ palette:'<path d="M12 3a9 9 0 0 0 0 18c1.2 0 2-.8 2-2 0-1.2-1-1.5-1-2.5s.8-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>',
+ plane:'<path d="M10 14l-7-3 1.5-1.5 7.5 1 4.5-5c1-1 2.5-1 3 0s0 2-1 3l-5 4.5 1 7.5L13 22z"/>'
+};
+function iconSvg(key,size){const p=ICONS[key];if(!p)return '';return '<svg viewBox="0 0 24 24" width="'+(size||24)+'" height="'+(size||24)+'" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>'}
+const catCol=c=>{if(!c)return '#768494';const p=c.parent&&cat(c.parent);return c.color||(p&&p.color)||'#768494'};
+const catIcon=c=>{if(!c)return '';const p=c.parent&&cat(c.parent);return c.icon||(p&&p.icon)||''};
+function catDot(c,size){
+  const col=catCol(c);const sz=size||40;const ic=catIcon(c);
+  const inner=ic&&ICONS[ic]?iconSvg(ic,Math.round(sz*.55)):esc(initial(c?c.name:'?'));
+  return '<span class="dot" style="background:'+esc(col)+';width:'+sz+'px;height:'+sz+'px;font-size:'+Math.round(sz*.42)+'px">'+inner+'</span>';
+}
+
 const acc=id=>S.accounts.find(a=>a.id===id);
 const initial=s=>(String(s||'?').trim()[0]||'?');
 
@@ -3118,7 +3164,7 @@ function heroCard(p,st){
   const pill=st.budgetTotal?(st.remaining<0?'חריגה בתקציב ':'נשאר בתקציב ')+money(Math.abs(st.remaining)):esc(MONTHS[p.start.getMonth()]);
   return '<section class="hero"><button class="hero-main" data-act="vatOpen"><span class="hr-top"><span>רווח החודש · לפני מס</span><span class="hr-pill">'+pill+'</span></span>'+
     '<span class="hr-big'+(v.profit<0?' neg':'')+'">'+money(Math.round(v.profit))+'</span><span class="hr-bar"><i style="width:'+(r*100).toFixed(1)+'%"></i></span>'+
-    '<span class="hr-line"><span>הכנסות <b>'+money(Math.round(v.inc))+'</b></span><span>הוצאות <b>'+money(Math.round(v.exp))+'</b></span></span></button></section>';
+    '<span class="hr-line"><span>הכנסות <b>'+money(Math.round(v.inc))+'</b></span><span>הוצאות <b>'+money(Math.round(v.exp))+'</b></span></span>'+(()=>{try{const r=vatReserve();return r&&r.gap>0.5?'<span class="hr-warn">⚠ בקופת המע״מ חסר '+money(Math.round(r.gap))+'</span>':''}catch(e){return ''}})()+'</button></section>';
 }
 function dShortR(d){const x=parseYmd(d);return x.getDate()+' '+MSHORT[x.getMonth()]}
 function recentIn(p){
@@ -3179,7 +3225,7 @@ function viewBudget(p){
   h+='<section class="card"><div class="sec-head"><h2>הכנסות צפויות</h2><button class="link" data-act="newCat" data-kind="income">+ מקור הכנסה</button></div>';
   if(!incCats.length)h+='<div class="empty">עוד אין מקורות הכנסה. הוסיפו אחד.</div>';
   incCats.forEach(c=>{h+='<div class="brow">'+catDot(c,34)+'<label for="b-'+esc(c.id)+'">'+esc(c.name)+'<small>התקבל החודש '+money(gotBy[c.id]||0)+'</small></label><input class="money-in" id="b-'+esc(c.id)+'" inputmode="decimal" data-bk="'+esc(c.id)+'" value="'+(d.amounts[c.id]||'')+'" placeholder="0"></div>'});
-  h+='<div class="brow tot"><label>סה״כ הכנסות צפויות<small>התקבל בפועל עד עכשיו '+money(st.income)+'</small></label><b class="num" id="incTotal">'+money(draftIncome(d))+'</b></div></section>';
+  h+='<div class="brow tot"><label>סה״כ הכנסות צפויות'+(BOOK==='biz'?' · היעד החודשי':'')+'<small>התקבל בפועל עד עכשיו '+money(st.income)+(BOOK==='biz'?' · היעד מוצג ביומן ובמסך "היום"':'')+'</small></label><b class="num" id="incTotal">'+money(draftIncome(d))+'</b></div></section>';
   h+='<section class="card"><div class="sec-head"><h2>הוצאות מתוכננות</h2><button class="link" data-act="newCat" data-kind="expense">+ קטגוריה</button></div>';
   const cats=expTops();
   {const bt=draftExpense(d),sp=st.spent,lf=bt-sp;
@@ -3702,6 +3748,15 @@ function vatCalc(P){
     else if(t.type==='expense'){const v=Number(t.vat)||0,c=cat(t.categoryId),ded=v*catVatPct(c)/100;inp+=ded;if(!(c&&c.noProfit))exp+=(Number(t.amount)||0)-ded;if(ded){const k=c?c.name:'אחר';byCat[k]=(byCat[k]||0)+ded}}});
   return {out,inp,due:out-inp,inc,exp,profit:inc-exp,byCat};
 }
+function vatAccount(){const id=S.settings&&S.settings.vatAcc;return S.accounts.find(x=>!x.archived&&x.id===id)||S.accounts.find(x=>!x.archived&&/מע["״']?מ|מע״מ|מעמ/.test(x.name||''))||null}
+function vatReserve(){
+  if(BOOK!=='biz'||EX())return null;const a=vatAccount();if(!a)return null;
+  const have=Math.round(balances()[a.id]||0);
+  const v0=vatCalc(vatPeriod(0));let need=Math.max(0,v0.due);
+  const P1=vatPeriod(-1);if(ymd(new Date())<=P1.due)need+=Math.max(0,vatCalc(P1).due);
+  need=Math.round(need);return {a,have,need,gap:Math.max(0,need-have),due:ymd(new Date())<=P1.due?P1.due:vatPeriod(0).due};
+}
+function vatBank(){const b=acc(fcCfg().bank);const a=vatAccount();if(b&&(!a||b.id!==a.id))return b;return S.accounts.find(x=>!x.archived&&x.type==='bank'&&(!a||x.id!==a.id))||null}
 function vatStrip(){
   if(BOOK!=='biz')return '';const P=vatPeriod(0),v=vatCalc(P);
   if(EX())return '<div class="fc-strip good"><span><small>עוסק פטור · '+esc(P.label)+'</small><b>בלי דיווח מע״מ</b></span><span class="fc-arrow"></span><span><small>רווח בתקופה (לפני מס)</small><b class="'+(v.profit<0?'neg':'')+'">'+money(v.profit)+'</b></span></div>';
@@ -3714,6 +3769,9 @@ function vatSheet(off){
   h+='<div class="ms-item"><span class="ms-ic">+</span><span>מע״מ עסקאות (על כסף שהתקבל בתקופה): <b>'+money(v.out)+'</b></span></div>';
   h+='<div class="ms-item"><span class="ms-ic">−</span><span>מע״מ תשומות מוכר (מההוצאות): <b>'+money(v.inp)+'</b>'+(Object.keys(v.byCat).length?'<br><small>'+Object.entries(v.byCat).sort((a,b)=>b[1]-a[1]).map(x=>esc(x[0])+' '+nf.format(Math.round(x[1]))).join(' · ')+'</small>':'')+'</span></div>';
   h+='<div class="ms-item '+(v.due>0?'bad':'good')+'"><span class="ms-ic">=</span><span>'+(v.due>=0?'לתשלום':'להחזר')+': <b>'+money(Math.abs(v.due))+'</b> · עד '+d.getDate()+'.'+(d.getMonth()+1)+'</span></div>';
+  if(off===0&&!EX()){const r=vatReserve();
+    if(r){const bk=vatBank();h+='<div class="ms-item '+(r.gap>0?'warn':'good')+'"><span class="ms-ic">🏦</span><span>שמור ב'+esc(r.a.name)+': <b>'+money(r.have)+'</b> מתוך <b>'+money(r.need)+'</b> שצריך'+(r.gap>0?' · חסר '+money(r.gap):' ✓')+'<br><small>כולל התקופה הקודמת, אם עוד לא עבר מועד התשלום שלה. כשלקוח משלם, מעבירים לקופה את המע״מ שבתשלום.</small>'+(r.gap>0&&bk?'<br><button class="btn primary" style="margin-top:8px" data-act="vatMove" data-amt="'+r.gap+'">העברה של '+money(r.gap)+' מ'+esc(bk.name)+' לקופה</button>':'')+'</span></div>'}
+    else h+='<div class="ms-item neutral"><span class="ms-ic">🏦</span><span><b>קופת מע״מ</b>: חשבון נפרד (למשל חשבון חיסכון) שמחזיק את כסף המע״מ עד יום התשלום, כדי שלא יתבזבז.<br><button class="btn primary" style="margin-top:8px" data-act="vatMake">פתיחת קופת מע״מ</button></span></div>'}
   h+='<div class="ms-item neutral"><span class="ms-ic">₪</span><span>הכנסות לפני מע״מ '+money(v.inc)+' · הוצאות העסק '+money(v.exp)+' · <b>רווח '+money(v.profit)+'</b><br><small>לא כולל תשלומי מע״מ, מס הכנסה, ביטוח לאומי, פנסיה, קרן השתלמות, החזרי הלוואות ותרומות</small></span></div></div>';
   h+='<p class="acc-type" style="margin:10px 0">לפי מה שרשום: הכנסות מהיומן לפי תאריך התשלום, והוצאות שסומנו "כולל מע״מ". רכב וטלפון מחושבים 2/3. זו הערכה לתכנון. הדיווח עצמו נעשה מול רואה החשבון.</p>';
   openSheet(h);
@@ -4437,6 +4495,11 @@ document.addEventListener('click',async e=>{
     case 'delRec':{const id=S.form&&S.form.recEdit;if(!id)break;if(S.confirmDel!=='rec'){S.confirmDel='rec';el.textContent='לחצו שוב לאישור';break}try{await S.db.collection('recurring').doc(id).delete();closeSheet();toast('בוטל. מה שכבר נרשם נשאר ברשימה.')}catch(err){toast(writeErr(err))}break}
     case 'fcOpen':fcSheet();break;
     case 'vatOpen':vatSheet(0);break;
+    case 'vatMake':(async()=>{try{el.disabled=true;const ref=S.db.collection('accounts').doc();await ref.set({name:'קופת מע״מ',type:'bank',opening:0,color:'#0F766E',order:(S.accounts.length+1)*10});
+      await S.db.doc('settings/main').set(Object.assign({},S.settings,{vatAcc:ref.id}));toast('נפתחה קופת מע״מ');setTimeout(()=>vatSheet(0),300)}catch(e){el.disabled=false;toast(writeErr(e))}})();break;
+    case 'vatMove':(async()=>{const a=vatAccount(),b=vatBank(),amt=Math.round(Number(el.dataset.amt)||0);if(!a||!b||!(amt>0))return;
+      try{el.disabled=true;await S.db.collection('transactions').doc().set({type:'transfer',amount:amt,categoryId:null,accountId:b.id,toAccountId:a.id,date:ymd(new Date()),note:'העברה לקופת המע״מ',by:S.me||null,createdAt:Date.now(),updatedAt:Date.now(),hasReceipt:false,via:'vat'});
+        toast('נרשמה העברה של ₪'+amt.toLocaleString('he-IL')+' לקופה. לא לשכוח להעביר גם בבנק');setTimeout(()=>vatSheet(0),300)}catch(e){el.disabled=false;toast(writeErr(e))}})();break;
     case 'vatNav':vatSheet(Number(el.dataset.o)||0);break;
     case 'padVat':if(S.pad){S.pad.noVat=!S.pad.noVat;renderPad()}break;
     case 'fcEdit':fcEdit();break;
@@ -4632,6 +4695,13 @@ function renderToday(){
   const D=J.debtList(),dt=D.reduce((a,x)=>a+x.d,0),cl=new Set(D.map(x=>(x.e.client||x.e.project||'בלי לקוח').trim())).size,old=D.filter(x=>x.age>30).length;
   h+='<div class="td-two"><button class="td-card" data-td="debts"><span class="td-ic b-or c-or">⏳</span><span class="td-lbl">חייבים לי</span><span class="td-amt'+(dt>0?' c-or':'')+'">'+tdMoney(dt)+'</span><span class="td-note '+(D.length?'c-or':'c-gr')+'">'+(D.length?(cl===1?'לקוח אחד':cl+' לקוחות')+(old?' · '+old+' מעל 30 יום':''):'הכל שולם ✓')+'</span></button>'
     +'<button class="td-card" data-td="journal"><span class="td-ic b-gr c-gr">₪</span><span class="td-lbl">הכנסות ביומן החודש</span><span class="td-amt">'+tdMoney(mon)+'</span><span class="td-note c-mu">'+(cnt===1?'עבודה אחת':cnt+' עבודות')+' · לפני מע״מ</span></button></div>';
+  // monthly goal (expected income in the business budget)
+  {let goal=0;try{goal=Number(budgetFor(periodAt(0).key).income)||0}catch(e){}
+    if(goal>0){const pct=Math.max(0,Math.min(100,mon/goal*100)),left=goal-mon;
+      h+='<button class="td-card td-goal" data-td="goal"><div class="td-hrow"><span class="td-lbl">🎯 יעד החודש '+tdMoney(goal)+'</span><b>'+Math.round(mon/goal*100)+'%</b></div><span class="td-gbar"><i style="width:'+pct.toFixed(1)+'%"></i></span><span class="td-note '+(left>0.5?'c-mu':'c-gr')+'">'+(left>0.5?'נשאר '+tdMoney(left)+' (לפי היומן, לפני מע״מ)':'הגעת ליעד ✓')+'</span></button>'}
+    else h+='<button class="td-link" data-td="goal" style="align-self:flex-start">🎯 קביעת יעד הכנסה לחודש</button>'}
+  {const r=(()=>{try{return vatReserve()}catch(e){return null}})();
+    if(r){const dd=r.due?r.due.split('-'):null;h+='<button class="td-card" data-td="vat" style="flex-direction:row;align-items:center;gap:10px"><span class="td-ic '+(r.gap>0?'b-or c-or':'b-gr c-gr')+'">🏦</span><span style="flex:1;display:flex;flex-direction:column"><span class="td-lbl">קופת המע״מ · '+tdMoney(r.have)+'</span><span class="td-note '+(r.gap>0?'c-or':'c-gr')+'">'+(r.gap>0?'חסר '+tdMoney(r.gap)+' להעביר':'מכוסה ✓')+(dd?' · תשלום עד '+(+dd[2])+'.'+(+dd[1]):'')+'</span></span></button>'}}
   // this week in the journal
   const list=[];for(let i=0;i<7;i++){const dk=J.localKey(i);J.jobKeys(dk).forEach(k=>{const e=days[k];if(k!==topK&&e&&(e.client||e.project||e.start||e.dayRate||e.place))list.push({k,e,dk,i})})}
   h+='<section class="td-card td-week"><div class="td-head"><b>השבוע ביומן</b><button class="td-link" data-td="journal">לכל היומן ←</button></div>';
@@ -4651,9 +4721,12 @@ $('todayHost').addEventListener('click',e=>{const b=e.target.closest('[data-td]'
   else if(a==='finish'&&J){J.clockAction('finish');renderToday()}
   else if(a==='debts'&&J){setLastApp('journal');navTo('journal');setTimeout(()=>J.showDebts&&J.showDebts(),80)}
   else if(a==='journal'){setLastApp('journal');navTo('journal')}
+  else if(a==='goal'){window.__goGoal()}
+  else if(a==='vat'){setLastApp('biz');navTo('home');setTimeout(()=>vatSheet(0),120)}
   else if(a==='biz'){navTo('home')}
   else if(a.startsWith('open:')&&J){const k=a.slice(5);setLastApp('journal');navTo('journal');setTimeout(()=>J.openDay(k),60)}});
 
+window.__goGoal=()=>{setLastApp('biz');navTo('budget');setTimeout(()=>{const i=document.querySelector('[data-bk]');if(i){i.scrollIntoView({block:'center'});i.focus()}},250)};
 /* ---------- swipe between העסק and יומן ---------- */
 (()=>{let x0=null,y0=0,t0=0,ok=false;
   const blocked=t=>{if(!$('backdrop').hidden)return true;const jh=$('journalHost'),sr=jh&&jh.shadowRoot;if(sr&&sr.querySelector('.scrim.open'))return true;
@@ -4687,7 +4760,7 @@ function subscribe(){
   db.doc('settings/names').onSnapshot(s=>{S.names=s.exists&&s.data().map?Object.assign({},s.data().map):{};if(!(document.activeElement&&document.activeElement.dataset&&document.activeElement.dataset.nick))fillNames()},()=>{});
   db.doc('learn/merchants').onSnapshot(s=>{S.learn=s.exists&&s.data().map?Object.assign({},s.data().map):{}},()=>{});
   db.collection('recurring').onSnapshot(s=>{S.recs=docsOf(s);S.got.rec=true;scheduleRec();if(S.view==='accounts'&&!S.form)render()},()=>{S.got.rec=true});
-  db.collection('budgets').onSnapshot(s=>{const b={};docsOf(s).forEach(d=>b[d.id]=d);S.budgets=b;S.got.budgets=true;if(S.budgetDraft&&!S.budgetDraft.dirty)S.budgetDraft=null;setSync();if(!(S.view==='budget'&&S.budgetDraft&&S.budgetDraft.dirty))render()},onErr('budgets'));
+  db.collection('budgets').onSnapshot(s=>{const b={};docsOf(s).forEach(d=>b[d.id]=d);S.budgets=b;if(BOOK==='biz'){window.__bizBudgets=b;try{window.__jSum&&window.__jSum()}catch(e){}if(S.view==='today')try{renderToday()}catch(e){}}S.got.budgets=true;if(S.budgetDraft&&!S.budgetDraft.dirty)S.budgetDraft=null;setSync();if(!(S.view==='budget'&&S.budgetDraft&&S.budgetDraft.dirty))render()},onErr('budgets'));
   if(BOOK==='biz'&&S.rawDb)S.rawDb.collection('j-years').onSnapshot(s=>{const d={};docsOf(s).forEach(y=>Object.assign(d,y.days||{}));S.jdays=d;mergeTx();softRender()},()=>{});
   db.collection('transactions').onSnapshot(s=>{S.txReal=docsOf(s).filter(t=>t.date&&t.type);mergeTx();const first=!S.got.tx;S.got.tx=true;if(first)scheduleRec();setSync();if(!(S.view==='budget'&&S.budgetDraft&&S.budgetDraft.dirty))softRender()},onErr('tx'));
 }
