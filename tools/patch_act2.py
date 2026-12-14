@@ -325,6 +325,35 @@ rep('''    if(dx>0&&!inJ){setLastApp('journal');navTo('journal')}
     else if(dx<0&&inJ){setLastApp('biz');''', '''    if(dx<0&&!inJ){setLastApp('journal');navTo('journal')}
     else if(dx>0&&inJ){setLastApp('biz');''')
 
+# the client summary (PDF, payment request) uses the ACT fields too
+rep("""function formEntry(){
+  return {biz:""", """function formEntry(){
+  const e={biz:""")
+rep("""nightPct:nightVal(),nightAmt:nightAmtVal()};
+}
+const loadImg""", """nightPct:nightVal(),nightAmt:nightAmtVal(),...curAct()};
+  e.ot12n=ot12Count(editingKey||keyOf(todayDate()),e); return e;
+}
+const loadImg""")
+# ACT extras (short rest, late / shortened lunch) in the combined request and the invoice lines
+rep("""  L.push({sku:'1001',text:'הקלטת סאונד יום צילום',sub:c.use75?'יום קצר (75%)':'',amt:c.base});""",
+    """  L.push({sku:'',text:'יום צילום'+((ACT.ROLE[e.role]||{}).label&&e.role!=='other'?' · '+ACT.ROLE[e.role].label:''),sub:c.use75?'יום קצר (75%)':'',amt:c.base});
+  if(c.restAmt||c.mealDelay||c.mealShort) L.push({sku:'',text:'תוספות לפי אקט',sub:[c.restAmt?`מנוחה קצרה ${money(c.restAmt)}`:'',c.mealDelay?`איחור בצהריים ${money(c.mealDelay)}`:'',c.mealShort?`ארוחה שקוצרה ${money(c.mealShort)}`:''].filter(Boolean).join(' · '),amt:c.restAmt+c.mealDelay+c.mealShort});""")
+rep("""  if(c.ot+c.night) L.push({sku:'1012',""", """  if(c.ot+c.night) L.push({sku:'',""")
+rep("""  const tr=c.trav.amt+c.kmAmt+c.toll+c.park; if(tr) L.push({sku:'1009',""", """  const tr=c.trav.amt+c.kmAmt+c.toll+c.park; if(tr) L.push({sku:'',""")
+rep("""  if(c.ot+c.night) p.push(`נוספות${c.night?' ולילה':''} ${money(c.ot+c.night)}`);""",
+    """  if(c.ot+c.night) p.push(`נוספות${c.night?' ולילה':''} ${money(c.ot+c.night)}`);
+  if(c.restAmt) p.push(`מנוחה קצרה ${money(c.restAmt)}`);
+  if(c.mealDelay+c.mealShort) p.push(`צהריים ${money(c.mealDelay+c.mealShort)}`);""")
+rep("""    if(c.night>0) add('night',{kind:'night',label:'תוספת לילה',amt:c.night});""",
+    """    if(c.night>0) add('night',{kind:'night',label:'תוספת לילה',amt:c.night});
+    if(c.restAmt) add('rest',{kind:'actx',label:'מנוחה קצרה בין ימי צילום',amt:c.restAmt});
+    if(c.mealDelay) add('meal',{kind:'actx',label:'איחור בארוחת צהריים',amt:c.mealDelay});
+    if(c.mealShort) add('mshort',{kind:'actx',label:'ארוחה שקוצרה',amt:c.mealShort});""")
+rep("""  const order=['day','disc','ot','night','item','x','trav','km','sdisc'];""", """  const order=['day','disc','ot','night','actx','item','x','trav','km','sdisc'];""")
+rep("""    else if(g.kind==='night'){ sub=`ב-${g.n} ${g.n===1?'יום':'ימים'}`; opt={lpad:22}; }""",
+    """    else if(g.kind==='night'){ sub=`ב-${g.n} ${g.n===1?'יום':'ימים'}`; opt={lpad:22}; }
+    else if(g.kind==='actx'){ sub=`לפי אקט · ב-${g.n} ${g.n===1?'יום':'ימים'}`; }""")
 # neutral wording (no personal invoicing service)
 rep("""  $('muNote').textContent=RB?'נכנסים ליש חשבונית בחשבון של רחלי (עוסק פטור, אין מע״מ), ומוסיפים שורה לכל שורה כאן.':'ביש חשבונית: מסמך אחד ללקוח, ובו שורה לכל שורה כאן. ליד כל שורה בוחרים “לפני מע״מ”, מקלידים את המק״ט ומדביקים את הסכום.';""",
     """  $('muNote').textContent=RB?'עוסק פטור: בלי מע״מ. אפשר לשלוח ללקוח את סיכום ה־PDF, ובתוכנת החשבוניות שלכם להוציא מסמך אחד עם שורה לכל יום.':'אפשר לשלוח ללקוח את סיכום ה־PDF, ובתוכנת החשבוניות שלכם להוציא מסמך אחד עם שורה לכל יום (הסכומים לפני מע״מ).';""")

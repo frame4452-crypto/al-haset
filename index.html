@@ -2275,7 +2275,8 @@ function loadLocal(){ try{const r=localStorage.getItem('rules'); if(r) rules=JSO
 // ---------- client summary PDF ----------
 const LOGO=null;
 function formEntry(){
-  return {biz:curBiz==='r'?'r':'',cancelled:$('fCanc').checked,cancelType:$('fCancType').value,cancelAmt:$('fCancAmt').value,docNote:docNoteCur,project:$('fProject').value.trim(),client:$('fClient').value.trim(),place:$('fPlace').value.trim(),notes:$('fNotes').value.trim(),start:$('fStart').value,end:$('fEnd').value,dayRate:$('fRate').value===''?'':Number($('fRate').value),is75:$('f75').checked,travel:Number($('fTrav').value)||0,km:num('fKm'),kmRate:num('fKmRate'),toll:num('fToll'),park:num('fPark'),equip:num('fEquip'),misc:num('fMisc'),items:curItems(),disc:num('fDisc'),discType,otMode:$('fOtMode').value,otBase:Number($('fOtBase').value)||11,otFlat:num('fOtFlat'),nightPct:nightVal(),nightAmt:nightAmtVal()};
+  const e={biz:curBiz==='r'?'r':'',cancelled:$('fCanc').checked,cancelType:$('fCancType').value,cancelAmt:$('fCancAmt').value,docNote:docNoteCur,project:$('fProject').value.trim(),client:$('fClient').value.trim(),place:$('fPlace').value.trim(),notes:$('fNotes').value.trim(),start:$('fStart').value,end:$('fEnd').value,dayRate:$('fRate').value===''?'':Number($('fRate').value),is75:$('f75').checked,travel:Number($('fTrav').value)||0,km:num('fKm'),kmRate:num('fKmRate'),toll:num('fToll'),park:num('fPark'),equip:num('fEquip'),misc:num('fMisc'),items:curItems(),disc:num('fDisc'),discType,otMode:$('fOtMode').value,otBase:Number($('fOtBase').value)||11,otFlat:num('fOtFlat'),nightPct:nightVal(),nightAmt:nightAmtVal(),...curAct()};
+  e.ot12n=ot12Count(editingKey||keyOf(todayDate()),e); return e;
 }
 const loadImg=src=>new Promise((res,rej)=>{const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=src;});
 async function drawReport(e,k){
@@ -2425,9 +2426,10 @@ document.addEventListener('click',()=>{},{passive:true});
 root.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>{ const s=b.dataset.preset; sheetItems.push({name:SKU_NAMES[s],sku:s,qty:1,price:lastItemPrice(s),disc:''}); renderItems(); updHours(); }));
 function billLines(e,c){
   const L=[];
-  L.push({sku:'1001',text:'הקלטת סאונד יום צילום',sub:c.use75?'יום קצר (75%)':'',amt:c.base});
-  if(c.ot+c.night) L.push({sku:'1012',text:'שעות נוספות ולילה',sub:[c.ot?`נוספות ${money(c.ot)}`:'',c.night?`לילה ${money(c.night)}`:''].filter(Boolean).join(' · '),amt:c.ot+c.night});
-  const tr=c.trav.amt+c.kmAmt+c.toll+c.park; if(tr) L.push({sku:'1009',text:'נסיעות',sub:'',amt:tr});
+  L.push({sku:'',text:'יום צילום'+((ACT.ROLE[e.role]||{}).label&&e.role!=='other'?' · '+ACT.ROLE[e.role].label:''),sub:c.use75?'יום קצר (75%)':'',amt:c.base});
+  if(c.restAmt||c.mealDelay||c.mealShort) L.push({sku:'',text:'תוספות לפי אקט',sub:[c.restAmt?`מנוחה קצרה ${money(c.restAmt)}`:'',c.mealDelay?`איחור בצהריים ${money(c.mealDelay)}`:'',c.mealShort?`ארוחה שקוצרה ${money(c.mealShort)}`:''].filter(Boolean).join(' · '),amt:c.restAmt+c.mealDelay+c.mealShort});
+  if(c.ot+c.night) L.push({sku:'',text:'שעות נוספות ולילה',sub:[c.ot?`נוספות ${money(c.ot)}`:'',c.night?`לילה ${money(c.night)}`:''].filter(Boolean).join(' · '),amt:c.ot+c.night});
+  const tr=c.trav.amt+c.kmAmt+c.toll+c.park; if(tr) L.push({sku:'',text:'נסיעות',sub:'',amt:tr});
   if(c.equip) L.push({sku:'',text:'ציוד',sub:'',amt:c.equip});
   for(const it of c.items){ if(!it.amt) continue; const unit=Math.round(it.amt/it.q); const ok=it.q>1&&unit*it.q===it.amt; L.push({sku:it.sku||'',text:it.name,sub:ok?`כמות ${it.q} × ${money(unit)}`:'',amt:ok?unit:it.amt,qty:ok?it.q:1}); }
   if(c.misc) L.push({sku:'',text:'שונות',sub:'',amt:c.misc});
@@ -2473,6 +2475,8 @@ function muBreak(e){
   if(c.mins) p.push(`${e.start}–${e.end} (${hm(c.mins)} ש׳)`);
   p.push(`${c.use75?'יום קצר':'יום עבודה'} ${money(c.base)}`);
   if(c.ot+c.night) p.push(`נוספות${c.night?' ולילה':''} ${money(c.ot+c.night)}`);
+  if(c.restAmt) p.push(`מנוחה קצרה ${money(c.restAmt)}`);
+  if(c.mealDelay+c.mealShort) p.push(`צהריים ${money(c.mealDelay+c.mealShort)}`);
   const tr=c.trav.amt+c.kmAmt+c.toll+c.park; if(tr) p.push(`נסיעות ${money(tr)}`);
   if(c.equip) p.push(`ציוד ${money(c.equip)}`);
   if(c.itemsAmt) p.push(`${c.items.map(i=>i.name).join(', ')} ${money(c.itemsAmt)}`);
@@ -2559,6 +2563,9 @@ function muAgg(keys){
     add(`day|${c.rate0}|${c.otH}|${c.use75}|${dd.toFixed(2)}`,{kind:'day',label:c.use75?'יום עבודה קצר (75%)':`יום עבודה (${c.otH} שעות)`,unit:c.rate0*f,dd,amt:c.base,dsum:dd});
     if(c.ot>0) add('ot',{kind:'ot',label:'שעות נוספות',mins:c.q*15,amt:c.ot});
     if(c.night>0) add('night',{kind:'night',label:'תוספת לילה',amt:c.night});
+    if(c.restAmt) add('rest',{kind:'actx',label:'מנוחה קצרה בין ימי צילום',amt:c.restAmt});
+    if(c.mealDelay) add('meal',{kind:'actx',label:'איחור בארוחת צהריים',amt:c.mealDelay});
+    if(c.mealShort) add('mshort',{kind:'actx',label:'ארוחה שקוצרה',amt:c.mealShort});
     if(c.equip) add('equip',{kind:'x',label:'ציוד',amt:c.equip});
     for(const it of c.items) add(`it|${it.name}|${it.p}|${it.d}`,{kind:'item',label:it.name,unit:it.p,d:it.d,q:it.q,amt:it.amt,full:it.full});
     if(c.misc) add('misc',{kind:'x',label:'שונות',amt:c.misc});
@@ -2568,13 +2575,14 @@ function muAgg(keys){
   }
   // merge minute/km counters (stored on first entry only) — recompute
   const mins={ot:0,trav:0}, km={v:0}; for(const k of keys){ const e=days[k]; if(isCanc(e)) continue; const c=calcPay(e); if(!c) continue; mins.ot+=c.q*15; mins.trav+=c.trav.q*15; km.v+=Number(e.km)||0; }
-  const order=['day','disc','ot','night','item','x','trav','km','sdisc'];
+  const order=['day','disc','ot','night','actx','item','x','trav','km','sdisc'];
   const list=[...G.values()].sort((a,b)=>order.indexOf(a.kind)-order.indexOf(b.kind));
   for(const g of list){ let sub='', amt=money(g.amt), opt={};
     if(g.kind==='day'){ sub=`${money(g.unit)} × ${g.n} ${g.n===1?'יום':'ימים'}${g.dd>0.005?` · הנחה מהיומית −${money(g.dd)} ליום`:''}`; if(g.dd>0.005) sav.push([`הנחה מהיומית (${money(g.dd)} × ${g.n} ${g.n===1?'יום':'ימים'}, כולל על הנוספות)`,g.dd*g.n]); }
     else if(g.kind==='disc'){ sub=`${money(g.unit)} × ${g.n} ${g.n===1?'יום':'ימים'} · גם הנוספות לפי התעריף אחרי ההנחה`; amt='−'+money(-g.amt); opt={color:'GOLD'}; sav.push([`${g.label} (${g.n} ימים)`,-g.amt]); }
     else if(g.kind==='ot'){ sub=`${hm(mins.ot)} שעות נוספות ב-${g.n} ${g.n===1?'יום':'ימים'}`; opt={lpad:22}; }
     else if(g.kind==='night'){ sub=`ב-${g.n} ${g.n===1?'יום':'ימים'}`; opt={lpad:22}; }
+    else if(g.kind==='actx'){ sub=`לפי אקט · ב-${g.n} ${g.n===1?'יום':'ימים'}`; }
     else if(g.kind==='item'){ sub=`${money(g.unit)} × ${g.q}${g.d&&g.d<100?` · הנחה ${nf2.format(g.d)}%`:''}`; if(g.d===100){ amt='ללא עלות'; opt={color:'GOLD'}; } if(g.full-g.amt>0.005) sav.push([g.d===100?`${g.label} ללא עלות`:`הנחה על ${g.label}`,g.full-g.amt]); }
     else if(g.kind==='trav') sub=`${hm(mins.trav)} מעבר לשעתיים ביום`;
     else if(g.kind==='km') sub=km.v?`${nf2.format(km.v)} ק״מ`:'';
@@ -3734,8 +3742,8 @@ function jTx(){
   const as=S.accounts.slice().sort(sortByOrder);const ia=(S.settings&&S.settings.incomeAcc&&acc(S.settings.incomeAcc))||as.find(a=>a.type==='bank')||as[0];
   const from=(S.settings&&S.settings.jFrom)||'2000-01-01';
   const ca=(S.settings&&S.settings.cashAcc&&acc(S.settings.cashAcc))||as.find(a=>a.type==='cash')||ia;const VN={bit:'ביט',paybox:'פייבוקס',cash:'מזומן'};
-  const out=[];Object.keys(S.jdays).forEach(k=>{const e=S.jdays[k];if(!e||!e.paid)return;const ac=e.paidVia==='cash'?ca:ia;if((e.paidDate||k)<from)return;const bill=jBill(e);if(!(bill>0))return;const got=Number(e.paidAmt)>0?Number(e.paidAmt):bill;
-    out.push({id:'j-'+k,type:'income',amount:EX()?got:Math.round(got*(1+VAT)*100)/100,net:got,vat:EX()?0:Math.round(got*VAT*100)/100,categoryId:ic&&ic.id,accountId:ac&&ac.id,toAccountId:null,date:e.paidDate||k,note:(e.client||e.project||'עבודה')+(e.cancelled?' · דמי ביטול':'')+(VN[e.paidVia]?' · '+VN[e.paidVia]:'')+' · יום '+k.split('-').reverse().slice(0,2).join('.'),via:'journal',createdAt:0,jKey:k})});
+  const out=[];Object.keys(S.jdays).forEach(k=>{const e=S.jdays[k];if(!e||!e.paid)return;const ac=e.paidVia==='cash'?ca:ia;const kd=k.slice(0,10);if((e.paidDate||kd)<from)return;const bill=jBill(e);if(!(bill>0))return;const got=Number(e.paidAmt)>0?Number(e.paidAmt):bill;
+    out.push({id:'j-'+k,type:'income',amount:EX()?got:Math.round(got*(1+VAT)*100)/100,net:got,vat:EX()?0:Math.round(got*VAT*100)/100,categoryId:ic&&ic.id,accountId:ac&&ac.id,toAccountId:null,date:e.paidDate||kd,note:(e.client||e.project||'עבודה')+(e.cancelled?' · דמי ביטול':'')+(VN[e.paidVia]?' · '+VN[e.paidVia]:'')+' · יום '+kd.split('-').reverse().slice(0,2).map(Number).join('.'),via:'journal',createdAt:0,jKey:k})});
   return out;
 }
 function mergeTx(){S.tx=(S.txReal||[]).concat(jTx())}
@@ -4016,13 +4024,13 @@ async function journalSheets(){
   days.sort((a,b)=>a[0]<b[0]?-1:1);
   const hebF=new Intl.DateTimeFormat('he-u-ca-hebrew',{day:'numeric',month:'long',year:'numeric'});
   const mins=e=>{if(!e.start||!e.end)return 0;const [a,b]=e.start.split(':').map(Number),[c,d]=e.end.split(':').map(Number);let m=(c*60+d)-(a*60+b);if(m<0)m+=1440;return m};
-  const rows=[['תאריך','תאריך עברי','יום','לקוח','פרויקט','מקום','התחלה','סיום','שעות','זמן נסיעה (דק׳)','תעריף יומי','ק״מ','סכום לתשלום','דרישת תשלום','שולם','הערות']];
-  days.forEach(([k,e])=>{const dt=parseYmd(k);let hd='';try{hd=hebF.format(dt)}catch(_){}
-    rows.push([dt,hd,DAYS[dt.getDay()],e.client||'',e.project||'',e.place||'',e.start||'',e.end||'',mins(e)?Math.round(mins(e)/15)/4:'',Number(e.travel)||'',Number(e.dayRate)||'',Number(e.km)||'',e.pay!==''&&e.pay!=null?r2(e.pay):'',e.invoiced?'כן':'לא',e.paid?'כן':'לא',e.notes||''])});
-  const mm={};days.forEach(([k,e])=>{const m=k.slice(0,7);const o=mm[m]=mm[m]||{n:0,h:0,inc:0,paid:0,open:0};o.n++;o.h+=mins(e)/60;const p=Number(e.pay)||0;o.inc+=p;if(e.paid)o.paid+=p;else o.open+=p});
+  const rows=[['תאריך','תאריך עברי','יום','לקוח','פרויקט','סוג הפקה','תפקיד','מקום','התחלה','סיום','שעות','זמן נסיעה (דק׳)','תעריף יומי','ק״מ','סכום לתשלום','דרישת תשלום','שולם','הערות']];
+  days.forEach(([k,e])=>{const dt=parseYmd(k.slice(0,10));let hd='';try{hd=hebF.format(dt)}catch(_){}
+    rows.push([dt,hd,DAYS[dt.getDay()],e.client||'',e.project||'',e.ptype?((ACT.TYPES[ACT.typeOf(e.ptype)]||{}).label||''):'',(ACT.ROLE[e.role]||{}).label||'',e.place||'',e.start||'',e.end||'',mins(e)?Math.round(mins(e)/15)/4:'',Number(e.travel)||'',Number(e.dayRate)||'',Number(e.km)||'',e.pay!==''&&e.pay!=null?r2(e.pay):'',e.invoiced?'כן':'לא',e.paid?'כן':'לא',e.notes||''])});
+  const mm={};days.forEach(([k,e])=>{const m=k.slice(0,7);const o=mm[m]=mm[m]||{n:0,d:new Set(),h:0,inc:0,paid:0,open:0};if(!e.cancelled)o.d.add(k.slice(0,10));o.n=o.d.size;o.h+=mins(e)/60;const p=Number(e.pay)||0;o.inc+=p;if(e.paid)o.paid+=p;else o.open+=p});
   const sum=[['חודש','ימי עבודה','שעות','הכנסות','שולם','ממתין לתשלום']];
   Object.keys(mm).sort().forEach(m=>{const o=mm[m];sum.push([m.split('-').reverse().join('/'),o.n,Math.round(o.h*4)/4,r2(o.inc),r2(o.paid),r2(o.open)])});
-    return [{name:'ימי עבודה',rows,cols:[12,18,8,24,22,20,8,8,7,10,10,7,12,11,7,30]},{name:'סיכום חודשי',rows:sum,cols:[10,10,8,12,12,14]}];
+    return [{name:'ימי עבודה',rows,cols:[12,18,8,24,22,16,18,20,8,8,7,10,10,7,12,11,7,30]},{name:'סיכום חודשי',rows:sum,cols:[10,10,8,12,12,14]}];
 }
 async function runExport(kind,btn){
   const err=$('expErr');if(err)err.textContent='';

@@ -70,6 +70,18 @@ rep('''.td-row{display:flex;align-items:center;gap:10px}''', '''.td-row{display:
 .td-gbar i{display:block;height:100%;border-radius:99px;background:var(--accent)}
 .td-goal .td-hrow b{font-size:15px}''')
 
+# several jobs a day: keys look like 2026-12-07~2 — the business side must use the date part
+rep("""if((e.paidDate||k)<from)return;""", """const kd=k.slice(0,10);if((e.paidDate||kd)<from)return;""")
+rep("""toAccountId:null,date:e.paidDate||k,note:""", """toAccountId:null,date:e.paidDate||kd,note:""")
+rep("""' · יום '+k.split('-').reverse().slice(0,2).join('.'),via:'journal'""", """' · יום '+kd.split('-').reverse().slice(0,2).map(Number).join('.'),via:'journal'""")
+rep("""  const rows=[['תאריך','תאריך עברי','יום','לקוח','פרויקט','מקום','התחלה','סיום','שעות','זמן נסיעה (דק׳)','תעריף יומי','ק״מ','סכום לתשלום','דרישת תשלום','שולם','הערות']];
+  days.forEach(([k,e])=>{const dt=parseYmd(k);let hd='';try{hd=hebF.format(dt)}catch(_){}
+    rows.push([dt,hd,DAYS[dt.getDay()],e.client||'',e.project||'',e.place||'',""",
+    """  const rows=[['תאריך','תאריך עברי','יום','לקוח','פרויקט','סוג הפקה','תפקיד','מקום','התחלה','סיום','שעות','זמן נסיעה (דק׳)','תעריף יומי','ק״מ','סכום לתשלום','דרישת תשלום','שולם','הערות']];
+  days.forEach(([k,e])=>{const dt=parseYmd(k.slice(0,10));let hd='';try{hd=hebF.format(dt)}catch(_){}
+    rows.push([dt,hd,DAYS[dt.getDay()],e.client||'',e.project||'',e.ptype?((ACT.TYPES[ACT.typeOf(e.ptype)]||{}).label||''):'',(ACT.ROLE[e.role]||{}).label||'',e.place||'',""")
+rep("""const o=mm[m]=mm[m]||{n:0,h:0,inc:0,paid:0,open:0};o.n++;""", """const o=mm[m]=mm[m]||{n:0,d:new Set(),h:0,inc:0,paid:0,open:0};if(!e.cancelled)o.d.add(k.slice(0,10));o.n=o.d.size;""")
+rep("""{name:'ימי עבודה',rows,cols:[12,18,8,24,22,20,8,8,7,10,10,7,12,11,7,30]}""", """{name:'ימי עבודה',rows,cols:[12,18,8,24,22,16,18,20,8,8,7,10,10,7,12,11,7,30]}""")
 # category icons and dots (were missing: the budget screen and the transactions list failed)
 if 'function catDot(' not in s:
     blk=open('/home/claude/al-haset-repo/tools/icons_block.js',encoding='utf-8').read()
