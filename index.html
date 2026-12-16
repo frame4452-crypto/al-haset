@@ -963,6 +963,10 @@ textarea{min-height:64px;resize:vertical}
 :host([data-tight]) .cell .job.one{-webkit-line-clamp:1}
 :host([data-tight]) .cell .amt{font-size:10px;line-height:1}
 :host([data-tight]) .cell:has(.job) .hol{display:none}
+.cell .job,.cell .amt,.cell .more{flex-shrink:0}
+.cell.sq1 .hol{display:none}
+.cell.sq2 .other{display:none}.cell.sq2 .job{font-size:10px;letter-spacing:-.3px;padding:1px 2px;line-height:1.1}.cell.sq2 .main{line-height:1}
+.cell.sq3 .job{-webkit-line-clamp:1}.cell.sq3 .job.one:nth-of-type(n+2){display:none}
 .cal{border:1.5px solid color-mix(in srgb,var(--ink) 22%,transparent);box-shadow:0 4px 16px rgba(0,0,0,.10);border-radius:16px}
 .stat .cmp2{display:flex;flex-direction:column;gap:2px;font-size:12.5px;color:var(--muted)}
 .stat .cmp2 b{color:var(--ink);font-variant-numeric:tabular-nums}
@@ -1716,6 +1720,14 @@ function shift(dir){
 // ---------- render ----------
 const $=id=>document.getElementById(id);
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function squeezeCells(){
+  const over=c=>c.scrollHeight>c.clientHeight+1;
+  for(const c of $('grid').querySelectorAll('.cell[data-k]')){
+    c.classList.remove('sq1','sq2','sq3'); if(!c.querySelector('.job,.amt')) continue;
+    for(const k of ['sq1','sq2','sq3']){ if(!over(c)) break; c.classList.add(k); }
+  }
+}
+window.__jSq=squeezeCells;
 function render(){
   $('modeHeb').setAttribute('aria-pressed',mode==='heb');
   $('modeGreg').setAttribute('aria-pressed',mode==='greg');
@@ -1757,6 +1769,7 @@ function render(){
   const tail=(7-((start.getUTCDay()+((end-start)/DAY+1))%7))%7;
   for(let i=0;i<tail;i++) html+='<div class="cell empty" aria-hidden="true"></div>';
   $('grid').innerHTML=html;
+  requestAnimationFrame(squeezeCells);
   if(view==='tasks'){ renderTaskSum(start,end); $('sumBar').hidden=true; } else renderStats();
   $('viewWork').setAttribute('aria-pressed',String(view==='work')); $('viewTasks').setAttribute('aria-pressed',String(view==='tasks'));
   for(const id of ['clockBtn']) $(id).hidden=view!=='work';
@@ -4061,7 +4074,7 @@ function ensureJournal(){
     fonts:document.fonts,documentElement:document.documentElement,body:document.body,get activeElement(){return root.activeElement}};
   const fix=p=>{p=String(p);return p.startsWith('data/')?p:'j-'+p};
   const JC={use:async n=>{const v=n==='db'?await userDb():await claude.use(n);if(n!=='db'||!v)return v;return {doc:p=>v.doc(fix(p)),collection:p=>v.collection(fix(p))}},changed:()=>{ try{ window.__onJ&&window.__onJ(); }catch(_){} }};
-  S.jFit=()=>{ if(S.view!=='journal') return; const g=root.getElementById('grid'); if(!g) return; const rows=Math.ceil(g.children.length/7)||5; const wd=g.previousElementSibling; const top=(wd?wd.getBoundingClientRect().bottom+5:g.getBoundingClientRect().top)+window.scrollY; const sb=root.getElementById('sumBar'); const gs=getComputedStyle(g), gap=parseFloat(gs.rowGap)||0, card=g.parentElement?parseFloat(getComputedStyle(g.parentElement).paddingBottom)||0:0; const avail=window.innerHeight-top-28-card-(sb?sb.offsetHeight:0)-gap*(rows-1); const ch=Math.max(44,Math.floor(avail/rows)); host.style.setProperty('--cellH',ch+'px'); if(ch<70) host.setAttribute('data-tight',''); else host.removeAttribute('data-tight'); };
+  S.jFit=()=>{ if(S.view!=='journal') return; const g=root.getElementById('grid'); if(!g) return; const rows=Math.ceil(g.children.length/7)||5; const wd=g.previousElementSibling; const top=(wd?wd.getBoundingClientRect().bottom+5:g.getBoundingClientRect().top)+window.scrollY; const sb=root.getElementById('sumBar'); const gs=getComputedStyle(g), gap=parseFloat(gs.rowGap)||0, card=g.parentElement?parseFloat(getComputedStyle(g.parentElement).paddingBottom)||0:0; const avail=window.innerHeight-top-28-card-(sb?sb.offsetHeight:0)-gap*(rows-1); const ch=Math.max(44,Math.floor(avail/rows)); host.style.setProperty('--cellH',ch+'px'); if(ch<70) host.setAttribute('data-tight',''); else host.removeAttribute('data-tight'); try{ window.__jSq&&window.__jSq(); }catch(e){} };
   window.addEventListener('resize',()=>S.jFit());
   try{startJournal(root,jdoc,JC)}catch(e){root.innerHTML='<div style="padding:20px;font-family:sans-serif">היומן לא נטען. נסו לרענן.</div>';console.error(e)}
 }
