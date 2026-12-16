@@ -13,7 +13,7 @@
   firebase.initializeApp(cfg);
   var auth = firebase.auth();
   var fs = firebase.firestore();
-  try { fs.settings({ ignoreUndefinedProperties: true, merge: true }); } catch (e) {}
+  try { fs.settings({ ignoreUndefinedProperties: true, experimentalForceLongPolling: true, merge: true }); } catch (e) {}
   try { fs.enablePersistence({ synchronizeTabs: true }).catch(function () {}); } catch (e) {}
 
   var userP = new Promise(function (resolve) {
