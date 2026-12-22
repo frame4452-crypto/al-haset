@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="color-scheme" content="light">
+<title>מסירת קבצים</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23C93F1D'/%3E%3Cpath d='M16 8v11m-5-5 5 5 5-5M9 24h14' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Rubik:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ac:#C93F1D;--on:#fff;--bg:#F6F7FB;--card:#fff;--ink:#23262E;--mut:#626875;--line:#E2E5EC;--ok:#187547;--bad:#B3261E;--warn:#FFF4DF}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.55 Assistant,system-ui,sans-serif}
+h1,h2,h3,button,.btn{font-family:Rubik,system-ui,sans-serif}
+h1{font-size:clamp(26px,5vw,40px);line-height:1.15;margin:0;font-weight:700;overflow-wrap:anywhere;text-wrap:balance}
+h2{font-size:20px;margin:0 0 14px;font-weight:600}
+main{max-width:960px;margin:auto;padding:28px 20px 80px}
+p{margin:0}.mut{color:var(--mut)}.sm{font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;margin-top:18px}
+button,.btn{font-size:16px;font-weight:600;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--ink);padding:11px 18px;min-height:46px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.pri{background:var(--ac);border-color:var(--ac);color:var(--on)}.pri:hover{filter:brightness(.93)}
+.big{font-size:19px;padding:15px 30px}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:26px;font:600 18px Rubik,sans-serif}
+.logo{height:46px;min-width:46px;border-radius:12px;background:var(--ac);color:var(--on);display:grid;place-items:center;font-size:19px;padding:0 8px}
+.brand img{height:54px;max-width:200px;object-fit:contain}
+.hero .row{margin-top:22px}.hero .mut{margin-top:8px}
+.note{background:var(--warn);border-radius:12px;padding:12px 16px;margin-top:16px;font-size:16px}
+.note.bad{background:#FCEBEA}.note.ok{background:#E6F4EC}
+.bar{height:12px;border-radius:9px;background:#E8EAF0;overflow:hidden;margin:14px 0 10px}
+.bar i{display:block;height:100%;width:0;background:var(--ac);border-radius:9px;transition:width .25s}
+.num{font:700 30px Rubik,sans-serif;font-variant-numeric:tabular-nums}
+details{border-top:1px solid var(--line)}details:first-of-type{border-top:0}
+summary{cursor:pointer;padding:13px 2px;font:600 17px Rubik,sans-serif;overflow-wrap:anywhere}
+summary span{font:400 15px Assistant,sans-serif;color:var(--mut);margin-inline-start:8px}
+.f{display:grid;grid-template-columns:58px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 2px;border-top:1px solid #F0F1F5}
+.th{width:58px;height:42px;border-radius:8px;background:#EEF0F5;display:grid;place-items:center;overflow:hidden;font:600 11px Rubik,sans-serif;color:var(--mut);padding:0;border:0;min-height:0;position:relative}
+.th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.nm{overflow-wrap:anywhere;line-height:1.3;unicode-bidi:plaintext;text-align:right}
+.st{font-size:14px;color:var(--mut)}.st.done{color:var(--ok);font-weight:600}.st.error{color:var(--bad);font-weight:600}
+.dl{padding:6px 12px;min-height:44px;font-size:15px}
+label{display:block;font-weight:600;margin-top:14px}label small{font-weight:400;color:var(--mut)}
+input{width:100%;font:inherit;padding:11px 13px;border:1px solid #C9CEDA;border-radius:11px;background:#fff;color:inherit;margin-top:4px;min-height:46px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+.sw{display:flex;gap:10px;margin-top:8px;flex-wrap:wrap}.sw button{width:44px;min-height:44px;padding:0;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #C9CEDA}.sw [aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}
+.item{border-top:1px solid var(--line);padding:14px 0}.item:first-child{border-top:0}
+ul{margin:6px 0 0;padding-inline-start:22px}
+dialog{border:0;border-radius:16px;padding:12px;width:min(960px,94vw);background:#fff}dialog::backdrop{background:#0009}
+dialog iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px;background:#111;margin-top:10px}
+@media(max-width:560px){main{padding:20px 14px 60px}.card{padding:18px 15px}.two{grid-template-columns:1fr}.big{width:100%}.f{grid-template-columns:48px minmax(0,1fr) auto}.th{width:48px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main id="app"><p class="mut">טוען…</p></main>
+<dialog id="pv" aria-label="צפייה בקובץ"><div class="row" style="justify-content:space-between"><b id="pvn" class="nm"></b><button id="pvx">סגירה</button></div><div id="pvb"></div></dialog>
+<script>
+'use strict';
+/* חיבור לאפליקציות ("על הסט" ו"ניהול חכם"):
+   פתיחת מסירה חדשה עם פרטים מוכנים:  mesira/#new?client=שם&project=שם&folder=קישור&ref=מזהה-יום
+   רשימת המסירות נשמרת ב-localStorage תחת mesira.deliveries, וכל רשומה כוללת את ref. */
+const BUILT_IN_KEY = '';
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+const API = (LOCAL && new URLSearchParams(location.search).get('api')) || 'https://www.googleapis.com/drive/v3';
+const FOLDER = 'application/vnd.google-apps.folder', SHORTCUT = 'application/vnd.google-apps.shortcut';
+const app = document.getElementById('app');
+
+/* ---------- עזרים ---------- */
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...kids.flat().filter(x => x != null && x !== false)); return e;
+}
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('mesira.' + k)) ?? d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('mesira.' + k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+};
+function size(b) { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (b >= 1000 && i < 4) { b /= 1000; i++; } return '\u2066' + (i < 2 ? Math.round(b) : b.toFixed(b < 100 ? 1 : 0)) + ' ' + u[i] + '\u2069'; }
+const count = n => n === 1 ? 'קובץ אחד' : n.toLocaleString('he') + ' קבצים';
+function enc(o) { return btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function dec(s) { return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)))); }
+function parseDrive(s) {
+  s = (s || '').trim(); if (/^[\w-]{15,}$/.test(s)) return { id: s };
+  try {
+    const u = new URL(s); if (!/(^|\.)google\.com$/.test(u.hostname)) return null;
+    const m = /\/(?:folders|d)\/([\w-]{15,})/.exec(u.pathname), id = m ? m[1] : u.searchParams.get('id');
+    return id && /^[\w-]{15,}$/.test(id) ? { id, rk: u.searchParams.get('resourcekey') || undefined } : null;
+  } catch (e) { return null; }
+}
+function theme(c) {
+  if (!/^#[0-9a-f]{6}$/i.test(c || '')) return;
+  const l = [1, 3, 5].map(i => parseInt(c.substr(i, 2), 16) / 255).map(v => v <= .04 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+  const L = .2126 * l[0] + .7152 * l[1] + .0722 * l[2];
+  document.documentElement.style.setProperty('--ac', c);
+  document.documentElement.style.setProperty('--on', L > .3 ? '#1b1b1b' : '#fff');
+}
+async function copy(t, b) { const o = b.textContent; try { await navigator.clipboard.writeText(t); b.textContent = 'הועתק ✓'; } catch (e) { prompt('העתיקו מכאן:', t); } setTimeout(() => b.textContent = o, 1800); }
+
+/* ---------- קריאת התיקייה מ-Drive ---------- */
+class DriveError extends Error { constructor(c) { super(c); this.code = c; } }
+async function drive(path, params, key, rks) {
+  const u = API + path + '?' + new URLSearchParams({ ...params, supportsAllDrives: 'true', key });
+  for (let t = 0; ; t++) {
+    let r; const hd = rks && rks.length ? { 'X-Goog-Drive-Resource-Keys': rks.join(',') } : {};
+    try { r = await fetch(u, { headers: hd }); } catch (e) { if (t < 4) { await new Promise(x => setTimeout(x, 800 * 2 ** t)); continue; } throw new DriveError('net'); }
+    if (r.ok) return r.json();
+    let j = {}; try { j = (await r.json()).error || {}; } catch (e) {}
+    const why = JSON.stringify(j);
+    if ((r.status === 429 || r.status >= 500 || /rateLimit/i.test(why)) && t < 5) { await new Promise(x => setTimeout(x, 1000 * 2 ** t)); continue; }
+    if (/API_KEY_INVALID|API key not valid|keyInvalid/i.test(why)) throw new DriveError('key');
+    if (/SERVICE_DISABLED|accessNotConfigured|has not been used/i.test(why)) throw new DriveError('off');
+    if (/REFERRER|ipRefererBlocked|API_KEY_SERVICE_BLOCKED/i.test(why)) throw new DriveError('ref');
+    throw new DriveError(r.status === 404 ? 'private' : 'http');
+  }
+}
+const ERR = {
+  net: 'אין חיבור לאינטרנט, או ש-Google חסום ברשת הזו.',
+  key: 'מפתח הגישה של Google לא תקין. בדקו שהועתק במלואו.',
+  off: 'שירות Google Drive API עוד לא הופעל בחשבון. אחרי ההפעלה מחכים כמה דקות.',
+  ref: 'מפתח הגישה לא מורשה לכתובת של הדף הזה.',
+  private: 'התיקייה לא פתוחה לצפייה. ב-Drive: שיתוף ← "כל מי שיש לו את הקישור" ← צפייה.',
+  http: 'Google החזיר שגיאה. נסו שוב בעוד כמה דקות.', notfolder: 'הקישור מוביל לקובץ ולא לתיקייה.'
+};
+const FIELDS = 'id,name,mimeType,size,md5Checksum,createdTime,resourceKey,thumbnailLink,capabilities/canDownload,shortcutDetails';
+function cleanName(n) {
+  let s = n.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/"/g, '״').replace(/\s*:\s*/g, ' - ').replace(/[<>/\\|?*]/g, '_').replace(/[. ]+$/, '').replace(/^ +/, '');
+  if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s)) s = '_' + s;
+  if (!s || /^\.+$/.test(s)) s = '_';
+  return s;
+}
+async function scan(id, rk, key, onCount) {
+  const root = await drive('/files/' + id, { fields: 'id,name,mimeType' }, key, rk ? [id + '/' + rk] : []);
+  if (root.mimeType !== FOLDER) throw new DriveError('notfolder');
+  const res = { name: root.name, files: [], docs: [], blocked: [], renamed: [], broken: [], empty: [] };
+  const walk = async (fid, frk, path, trail) => {
+    let kids = [], tok;
+    do {
+      const p = { q: `'${fid}' in parents and trashed=false`, fields: `nextPageToken,files(${FIELDS})`, pageSize: 1000, orderBy: 'name_natural', includeItemsFromAllDrives: 'true' };
+      if (tok) p.pageToken = tok;
+      const j = await drive('/files', p, key, frk ? [fid + '/' + frk] : []); kids.push(...(j.files || [])); tok = j.nextPageToken;
+    } while (tok);
+    for (let i = 0; i < kids.length; i++) if (kids[i].mimeType === SHORTCUT) {
+      const s = kids[i], d = s.shortcutDetails || {};
+      try { const t = await drive('/files/' + d.targetId, { fields: FIELDS }, key, d.targetResourceKey ? [d.targetId + '/' + d.targetResourceKey] : []); kids[i] = { ...t, name: s.name, resourceKey: d.targetResourceKey || t.resourceKey }; }
+      catch (e) { if (e.code !== 'private') throw e; res.broken.push(path.concat(s.name).join('/')); kids[i] = null; }
+    }
+    kids = kids.filter(Boolean);
+    // שמות כפולים באותה תיקייה: הוותיק שומר על השם, השאר מקבלים מספר. הסדר קבוע בין ביקורים.
+    const used = new Set();
+    for (const k of kids.slice().sort((a, b) => (a.createdTime || '').localeCompare(b.createdTime || '') || a.id.localeCompare(b.id))) {
+      const base = cleanName(k.name), dot = k.mimeType === FOLDER ? -1 : base.lastIndexOf('.'); let n = base, c = 2;
+      while (used.has(n.toLowerCase())) n = dot > 0 ? `${base.slice(0, dot)} (${c++})${base.slice(dot)}` : `${base} (${c++})`;
+      used.add(n.toLowerCase()); k.out = n;
+      if (n !== k.name) res.renamed.push({ from: k.name, to: path.concat(n).join('/') });
+    }
+    const subs = [];
+    for (const k of kids) {
+      if (k.mimeType === FOLDER) { if (!trail.includes(k.id)) subs.push(k); }
+      else if (k.size == null) res.docs.push({ id: k.id, name: path.concat(k.name).join('/') });
+      else {
+        const f = { id: k.id, rk: k.resourceKey, name: k.out, path, size: +k.size, md5: k.md5Checksum || '', type: k.mimeType, thumb: k.thumbnailLink };
+        if (k.capabilities && k.capabilities.canDownload === false) res.blocked.push(path.concat(k.name).join('/')); else res.files.push(f);
+      }
+    }
+    if (!kids.length && path.length) res.empty.push(path);
+    if (onCount) onCount(res.files.length);
+    for (let i = 0; i < subs.length; i += 4) await Promise.all(subs.slice(i, i + 4).map(k => walk(k.id, k.resourceKey, path.concat(k.out), trail.concat(k.id))));
+  };
+  await walk(id, rk, [], [id]);
+  const cmp = new Intl.Collator('he', { numeric: true }).compare;
+  res.files.sort((a, b) => cmp(a.path.join('/'), b.path.join('/')) || cmp(a.name, b.name)).forEach((f, i) => f.i = i);
+  res.bytes = res.files.reduce((s, f) => s + f.size, 0);
+  return res;
+}
+
+/* ---------- דף הלקוח ---------- */
+function brand(o, key) {
+  const box = h('div', { class: 'brand' }), nm = o.s || '';
+  const mark = h('div', { class: 'logo', 'aria-hidden': 'true' }, nm.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('') || '↓');
+  box.append(mark, h('span', {}, nm));
+  if (o.l) fetch(`${API}/files/${encodeURIComponent(o.l)}?alt=media&supportsAllDrives=true&key=${encodeURIComponent(key)}`).then(r => r.ok ? r.blob() : Promise.reject()).then(b => {
+    const im = h('img', { alt: nm, src: URL.createObjectURL(b) }); im.onload = () => box.replaceChildren(im);
+  }).catch(() => {});
+  return box;
+}
+const direct = f => 'https://drive.usercontent.google.com/download?' + new URLSearchParams({ id: f.id, export: 'download', confirm: 't', ...(f.rk ? { resourcekey: f.rk } : {}) });
+const canView = f => /^(video|image|audio)\//.test(f.type) || f.type === 'application/pdf';
+function view(f) {
+  document.getElementById('pvn').textContent = f.name;
+  document.getElementById('pvb').replaceChildren(h('iframe', { src: `https://drive.google.com/file/d/${encodeURIComponent(f.id)}/preview` + (f.rk ? '?resourcekey=' + encodeURIComponent(f.rk) : ''), allow: 'autoplay; fullscreen', allowfullscreen: true, title: f.name }));
+  document.getElementById('pv').showModal();
+}
+document.getElementById('pvx').onclick = () => document.getElementById('pv').close();
+document.getElementById('pv').addEventListener('close', () => document.getElementById('pvb').replaceChildren());
+
+const FERR = {
+  quota: 'Google הגביל זמנית את ההורדה. אפשר להמשיך מחר', missing: 'הקובץ הוסר או נחסם', busy: 'Google עמוס. נסו שוב', denied: 'Google לא מאפשר להוריד כרגע',
+  checksum: 'הגיע פגום שלוש פעמים', disk: 'אין מספיק מקום בדיסק', permission: 'אין הרשאה לשמור בתיקייה', name: 'הדפדפן לא מאפשר לשמור סוג קובץ כזה', conflict: 'כבר יש קבצים אחרים בשם הזה', write: 'השמירה למחשב נכשלה', http: 'שגיאה מ-Google'
+};
+const idb = (mode, fn) => new Promise(ok => { try { const r = indexedDB.open('mesira-dirs', 1); r.onupgradeneeded = () => r.result.createObjectStore('d'); r.onerror = () => ok(null); r.onsuccess = () => { const q = fn(r.result.transaction('d', mode).objectStore('d')); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }; } catch (e) { ok(null); } });
+
+async function client(o) {
+  const key = o.k || BUILT_IN_KEY; theme(o.a); document.title = (o.t || 'קבצים') + (o.s ? ' · ' + o.s : '');
+  const lead = h('p', { class: 'mut' }, 'קורא את רשימת הקבצים…');
+  const hero = h('section', { class: 'hero' }, h('h1', {}, o.t || 'הקבצים שלכם מוכנים'), lead);
+  app.replaceChildren(brand(o, key), hero);
+  let d;
+  try { d = await scan(o.f, o.r, key, n => lead.textContent = `קורא את רשימת הקבצים… ${n.toLocaleString('he')}`); }
+  catch (e) {
+    lead.remove(); console.error(e);
+    hero.append(h('div', { class: 'note bad', role: 'alert' }, e.code === 'net' ? ERR.net : `לא הצלחנו לפתוח את הקבצים. פנו ${o.s ? 'אל ' + o.s : 'למי ששלח את הקישור'}.`), h('div', { class: 'row' }, h('button', { class: 'pri', onclick: () => client(o) }, 'ניסיון נוסף')));
+    return;
+  }
+  lead.textContent = `${o.c ? 'עבור ' + o.c + ' · ' : ''}${count(d.files.length)} · ${size(d.bytes)}`;
+  const full = 'showDirectoryPicker' in window && !/Android|iPhone|iPad/i.test(navigator.userAgent);
+  const go = h('button', { class: 'pri big' }, 'הורדת הכול למחשב');
+  const pauseB = h('button', { hidden: true }, 'השהיה');
+  if (d.files.length) {
+    if (full) hero.append(h('div', { class: 'row' }, go), h('p', { class: 'mut sm' }, 'בחרו איפה לשמור. אם הדפדפן מסרב לתיקייה כמו "הורדות" או "שולחן העבודה", צרו בתוכה תיקייה חדשה ובחרו אותה.'));
+    else hero.append(h('div', { class: 'note' }, 'כדי להוריד הכול בלחיצה אחת, עם סדר התיקיות, פתחו את הקישור במחשב בדפדפן Chrome או Edge. כאן אפשר להוריד כל קובץ בנפרד.'),
+      h('div', { class: 'row' }, h('button', { onclick: e => copy(location.href, e.target) }, 'העתקת הקישור למחשב')));
+  } else hero.append(h('div', { class: 'note' }, 'עדיין אין כאן קבצים להורדה. נסו שוב מאוחר יותר.'));
+
+  // התקדמות
+  const num = h('div', { class: 'num' }), fill = h('i'), info = h('p', { class: 'mut' }), msg = h('div', { 'aria-live': 'polite' });
+  const bar = h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'התקדמות ההורדה', 'aria-valuemin': 0, 'aria-valuemax': 100 }, fill);
+  const prog = h('section', { class: 'card', hidden: true }, num, bar, info, h('div', { class: 'row', style: 'margin-top:14px' }, pauseB), msg);
+  app.append(prog);
+
+  const extra = [];
+  if (d.docs.length) extra.push(h('div', {}, h('b', {}, 'מסמכי Google נפתחים בקישור ולא יורדים עם השאר:'), h('ul', {}, d.docs.map(x => h('li', {}, h('a', { href: 'https://drive.google.com/open?id=' + encodeURIComponent(x.id), target: '_blank', rel: 'noopener' }, x.name))))));
+  const missing = d.blocked.concat(d.broken);
+  if (missing.length) extra.push(h('div', {}, h('b', {}, `קבצים שלא זמינים להורדה, פנו ${o.s ? 'אל ' + o.s : 'לשולח'}:`), h('ul', {}, missing.map(x => h('li', {}, x)))));
+  if (extra.length) app.append(h('div', { class: 'note' }, extra));
+
+  // רשימת הקבצים
+  const list = h('section', { class: 'card' }, h('h2', {}, 'הקבצים')), st = [], groups = new Map();
+  d.files.forEach(f => { const p = f.path.join(' / '); groups.has(p) ? groups.get(p).push(f) : groups.set(p, [f]); });
+  let gi = 0;
+  for (const [p, fs] of groups) {
+    const det = h('details', { open: gi++ < 3 }, h('summary', {}, p || d.name, h('span', {}, `${count(fs.length)} · ${size(fs.reduce((s, f) => s + f.size, 0))}`)));
+    for (const f of fs) {
+      const ext = (/\.([^.]{1,5})$/.exec(f.name) || [, 'קובץ'])[1].toUpperCase();
+      const th = h(canView(f) ? 'button' : 'div', { class: 'th', ...(canView(f) ? { onclick: () => view(f), 'aria-label': 'צפייה: ' + f.name } : {}) }, ext);
+      if (f.thumb && /^https:\/\/[\w.-]+\.(googleusercontent|google)\.com\//.test(f.thumb)) { const im = h('img', { loading: 'lazy', alt: '', referrerpolicy: 'no-referrer' }); im.onerror = () => im.remove(); im.src = f.thumb; th.append(im); }
+      st[f.i] = h('div', { class: 'st' }, size(f.size));
+      det.append(h('div', { class: 'f' }, th, h('div', { style: 'min-width:0' }, h('div', { class: 'nm' }, f.name), st[f.i]), h('a', { class: 'btn dl', href: direct(f), rel: 'noopener', 'aria-label': 'הורדת ' + f.name }, 'הורדה')));
+    }
+    list.append(det);
+  }
+  if (d.files.length) app.append(list);
+  if (!full || !d.files.length) return;
+
+  /* הורדה מלאה */
+  const rootName = cleanName(o.t || d.name); let worker = null, busy = false, lock = null, dir = await idb('readonly', s => s.get(o.f));
+  if (dir) go.textContent = 'המשך הורדה / בדיקת קבצים חדשים';
+  const keepAwake = async () => { try { if (busy && document.visibilityState === 'visible') lock = await navigator.wakeLock.request('screen'); } catch (e) {} };
+  document.addEventListener('visibilitychange', keepAwake);
+  addEventListener('beforeunload', e => { if (busy) { e.preventDefault(); e.returnValue = ''; } });
+
+  go.onclick = async () => {
+    msg.replaceChildren(); let root;
+    try {
+      if (dir) { try { if (await dir.requestPermission({ mode: 'readwrite' }) !== 'granted') dir = null; else for await (const _ of dir.keys()) break; } catch (e) { dir = null; } }
+      if (!dir) { const p = await window.showDirectoryPicker({ mode: 'readwrite', id: 'mesira' }); dir = p.name === rootName ? p : await p.getDirectoryHandle(rootName, { create: true }); }
+      root = dir;
+      for (const p of d.empty) { let x = root; for (const s of p) x = await x.getDirectoryHandle(s, { create: true }); }
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+      dir = null; prog.hidden = false; num.textContent = ''; msg.replaceChildren(h('div', { class: 'note bad' }, 'אי אפשר לשמור בתיקייה הזו. צרו תיקייה חדשה ובחרו אותה.')); return;
+    }
+    idb('readwrite', s => s.put(dir, o.f));
+    run(root);
+  };
+
+  function run(root) {
+    busy = true; go.disabled = true; go.textContent = 'ההורדה פועלת'; prog.hidden = false; pauseB.hidden = false; pauseB.textContent = 'השהיה'; keepAwake();
+    prog.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const S = d.files.map(f => ({ state: 'queued', got: 0 })); let paused = false, marks = [], loaded = 0;
+    const paint = () => {
+      const got = S.reduce((s, x) => s + (x.state === 'error' ? 0 : x.got), 0), done = S.filter(x => x.state === 'done').length, pct = d.bytes ? got / d.bytes * 100 : done / S.length * 100;
+      num.textContent = `${size(got)} מתוך ${size(d.bytes)}`; fill.style.width = pct + '%'; bar.setAttribute('aria-valuenow', Math.floor(pct));
+      const now = Date.now(); marks.push([now, loaded]); marks = marks.filter(m => now - m[0] < 15000);
+      const dt = now - marks[0][0], sp = dt > 2000 ? (loaded - marks[0][1]) / dt * 1000 : 0, left = sp > 0 ? (d.bytes - got) / sp : 0;
+      const act = S.filter(x => ['loading', 'checking', 'waiting'].includes(x.state));
+      info.textContent = `${done.toLocaleString('he')} מתוך ${count(S.length)} הגיעו ונבדקו` + (paused ? ' · בהשהיה, אפשר לסגור ולהמשיך אחר כך' : act.length && act.every(x => x.state === 'waiting') ? ' · אין חיבור, ממשיך לבד כשיחזור' : sp ? ` · ${size(sp)} לשנייה · נשארו ${left > 5400 ? 'כ-' + Math.round(left / 3600) + ' שעות' : left > 90 ? 'כ-' + Math.round(left / 60) + ' דקות' : 'פחות משתי דקות'}` : '');
+    };
+    const T = { checking: 'בודק…', loading: 'יורד', waiting: 'ממתין לחיבור', paused: 'בהשהיה', done: 'הגיע ונבדק ✓' };
+    worker = new Worker('engine.js');
+    worker.onmessage = e => {
+      const m = e.data;
+      if (m.type === 'progress') {
+        for (const x of m.items) {
+          if (x.state === 'loading' && S[x.i].state === 'loading') loaded += Math.max(0, x.got - S[x.i].got);
+          S[x.i] = x; const f = d.files[x.i], el = st[x.i]; el.className = 'st ' + x.state;
+          el.textContent = x.state === 'error' ? FERR[x.err] || FERR.http : (x.state === 'loading' || x.state === 'checking') && f.size ? `${T[x.state]} ${Math.floor(x.got / f.size * 100)}% · ${size(f.size)}` : x.state === 'done' && !f.md5 ? `הגיע · ${size(f.size)}` : `${T[x.state]} · ${size(f.size)}`;
+          if (x.savedAs) el.textContent += ` · נשמר בשם ${x.savedAs}, כי כבר היה קובץ אחר באותו שם`;
+        }
+        paint();
+      } else if (m.type === 'done') finish(m.fatal);
+    };
+    worker.onerror = () => finish('crash');
+    worker.postMessage({ type: 'start', root, folder: o.f, key, api: API, files: d.files.map(f => ({ i: f.i, id: f.id, rk: f.rk, name: f.name, path: f.path, size: f.size, md5: f.md5 })), checkpoint: LOCAL && window.__cp });
+    pauseB.onclick = () => { paused = !paused; worker.postMessage({ type: paused ? 'pause' : 'resume' }); pauseB.textContent = paused ? 'המשך' : 'השהיה'; marks = []; paint(); };
+    paint();
+    function finish(fatal) {
+      worker.terminate(); busy = false; pauseB.hidden = true; go.disabled = false; if (lock) lock.release().catch(() => {});
+      const done = S.filter(x => x.state === 'done').length, bad = S.length - done; paint();
+      if (!bad) {
+        go.textContent = 'בדיקת קבצים חדשים'; go.onclick = () => location.reload();
+        num.textContent = 'הכול הגיע ✓'; const noHash = d.files.filter(f => !f.md5).length;
+        info.textContent = `${count(S.length)}, ${size(d.bytes)}, נשמרו בתיקייה "${root.name}".` + (noHash ? '' : ' כל קובץ נבדק והגיע שלם.');
+        const txt = `אישור קבלה: ${o.t || d.name}\n${count(S.length)}, ${size(d.bytes)}\nירדו במלואם${noHash ? '' : ' ונבדקו'} ב-${new Date().toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })}`;
+        msg.replaceChildren(h('div', { class: 'row', style: 'margin-top:14px' }, o.p ? h('a', { class: 'btn pri', target: '_blank', rel: 'noopener', href: `https://wa.me/${o.p}?text=${encodeURIComponent(txt)}` }, 'שליחת אישור קבלה בוואטסאפ') : h('button', { onclick: e => copy(txt, e.target) }, 'העתקת אישור קבלה')));
+      } else {
+        go.textContent = 'המשך הורדה';
+        const why = fatal === 'disk' ? 'אין מספיק מקום בדיסק. פנו מקום ולחצו "המשך הורדה".' : fatal === 'permission' ? 'הדפדפן איבד את ההרשאה לתיקייה. לחצו "המשך הורדה".' : S.some(x => x.err === 'quota') ? 'Google הגביל זמנית את ההורדות של חלק מהקבצים. לחצו "המשך הורדה" מחר, ורק מה שחסר ירד.' : 'לחצו "המשך הורדה", ורק מה שחסר ירד.';
+        msg.replaceChildren(h('div', { class: 'note bad' }, h('b', {}, `${bad === 1 ? 'קובץ אחד עוד לא הגיע' : bad.toLocaleString('he') + ' קבצים עוד לא הגיעו'}. `), why, h('ul', {}, S.map((x, i) => x.state === 'error' ? h('li', {}, `${d.files[i].path.concat(d.files[i].name).join('/')}: ${FERR[x.err] || FERR.http}`) : null).filter(Boolean).slice(0, 30))));
+      }
+    }
+  }
+}
+
+/* ---------- הצד של בעל הסטודיו ---------- */
+function field(label, id, val, ph, small, attrs) { return h('label', { for: id }, label, small ? h('small', {}, ' ' + small) : null, h('input', { id, value: val || '', placeholder: ph || '', autocomplete: 'off', ...attrs })); }
+const val = id => document.getElementById(id).value.trim();
+const COLORS = ['#C93F1D', '#1F5FBF', '#13705A', '#7A3E9D', '#B0752A', '#23262E'];
+
+function settings(first) {
+  const s = store.get('settings', {}); let col = s.color || COLORS[0]; theme(col);
+  const note = h('div', { 'aria-live': 'polite' });
+  const sw = h('div', { class: 'sw' }, COLORS.map((c, i) => h('button', { style: 'background:' + c, 'aria-label': 'צבע ' + (i + 1), 'aria-pressed': String(c === col), onclick: e => { col = c; theme(c); sw.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.target))); } })));
+  app.replaceChildren(h('h1', {}, first ? 'הגדרה חד־פעמית' : 'הגדרות'), h('section', { class: 'card' },
+    field('שם הסטודיו', 's-name', s.name, 'כך יופיע אצל הלקוח'),
+    field('הוואטסאפ שלך', 's-phone', s.phone, '050-0000000', '(לא חובה) לקבלת אישור מהלקוח', { type: 'tel', dir: 'ltr' }),
+    field('לוגו', 's-logo', s.logo, 'קישור לתמונה ב-Drive', '(לא חובה) התמונה צריכה להיות פתוחה לכל מי שיש לו קישור', { dir: 'ltr' }),
+    h('label', {}, 'צבע'), sw,
+    BUILT_IN_KEY ? null : field('מפתח גישה של Google', 's-key', s.key, 'AIza…', 'נשמר בדפדפן הזה ונכלל בקישורים ללקוחות, לכן חשוב להגביל אותו', { dir: 'ltr', spellcheck: 'false' }),
+    note, h('div', { class: 'row', style: 'margin-top:20px' },
+      h('button', { class: 'pri', onclick: () => {
+        const phone = val('s-phone').replace(/\D/g, '').replace(/^0/, '972'), logo = val('s-logo') ? parseDrive(val('s-logo')) : null, key = BUILT_IN_KEY ? '' : val('s-key');
+        const bad = !val('s-name') ? 'חסר שם הסטודיו.' : val('s-logo') && !logo ? 'הקישור ללוגו לא נראה כמו קישור של Drive.' : !BUILT_IN_KEY && !/^AIza[\w-]{30,}$/.test(key) ? 'מפתח הגישה לא נראה שלם. הוא מתחיל ב-AIza.' : val('s-phone') && phone.length < 11 ? 'מספר הטלפון לא שלם.' : '';
+        if (bad) return note.replaceChildren(h('div', { class: 'note bad' }, bad));
+        if (!store.set('settings', { name: val('s-name'), phone: val('s-phone'), logo: val('s-logo'), color: col, key })) return note.replaceChildren(h('div', { class: 'note bad' }, 'הדפדפן לא מאפשר לשמור. בטלו גלישה בסתר ונסו שוב.'));
+        manage();
+      } }, 'שמירה'), first ? null : h('button', { onclick: manage }, 'ביטול'))));
+}
+
+function preset() { const m = /^#new\??(.*)$/.exec(location.hash); return m ? Object.fromEntries(new URLSearchParams(m[1])) : {}; }
+function manage() {
+  const s = store.get('settings', null); if (!s || (!s.key && !BUILT_IN_KEY)) return settings(true);
+  theme(s.color); document.title = 'מסירת קבצים'; const p = preset(), out = h('div', { 'aria-live': 'polite' }), hist = h('section', { class: 'card' });
+  const make = h('button', { class: 'pri big' }, 'בדיקה ויצירת קישור');
+  app.replaceChildren(h('div', { class: 'row', style: 'justify-content:space-between' }, h('h1', {}, 'מסירת קבצים'), h('button', { onclick: () => settings(false) }, 'הגדרות')),
+    h('section', { class: 'card' }, h('h2', {}, 'מסירה חדשה'),
+      field('קישור לתיקייה ב-Drive', 'n-f', p.folder, 'https://drive.google.com/drive/folders/…', '', { dir: 'ltr' }),
+      h('div', { class: 'two' }, field('פרויקט', 'n-t', p.project, 'זו הכותרת שהלקוח רואה'), field('לקוח', 'n-c', p.client, '', '(לא חובה)')),
+      h('div', { class: 'row', style: 'margin-top:20px' }, make), out), hist);
+  history_(hist);
+  make.onclick = async () => {
+    const f = parseDrive(val('n-f')), t = val('n-t'), c = val('n-c'), key = BUILT_IN_KEY || s.key;
+    const say = (x, cl) => out.replaceChildren(h('div', { class: 'note ' + (cl || '') }, x));
+    if (!f) return say('הדביקו קישור לתיקייה מ-Drive.', 'bad'); if (!t) return say('כתבו שם פרויקט.', 'bad');
+    make.disabled = true; say('בודק את התיקייה…');
+    try {
+      const d = await scan(f.id, f.rk, key, n => say(`בודק את התיקייה… ${n.toLocaleString('he')}`));
+      const phone = (s.phone || '').replace(/\D/g, '').replace(/^0/, '972'), logo = s.logo && parseDrive(s.logo);
+      const o = { f: f.id, r: f.rk, t, c: c || undefined, s: s.name, a: s.color, p: phone || undefined, l: logo ? logo.id : undefined, k: BUILT_IN_KEY ? undefined : key };
+      const link = location.href.split('#')[0] + '#d=' + enc(o);
+      const warn = [];
+      if (!d.files.length) warn.push('אין בתיקייה קבצים להורדה.');
+      if (d.blocked.length) warn.push(`${count(d.blocked.length)} חסומים להורדה בהגדרות השיתוף: ${d.blocked.slice(0, 5).join(', ')}`);
+      if (d.broken.length) warn.push(`קיצורי דרך לקבצים שלא פתוחים ללקוח: ${d.broken.slice(0, 5).join(', ')}`);
+      if (d.docs.length) warn.push(`מסמכי Google (Docs, Sheets) ייפתחו בקישור ולא יירדו עם השאר: ${d.docs.length}`);
+      if (d.renamed.length) warn.push('שמות שישתנו כי הם כפולים או לא חוקיים ב-Windows: ' + d.renamed.slice(0, 5).map(r => `\u2068${r.from}\u2069 ← \u2068${r.to}\u2069`).join(', ') + (d.renamed.length > 5 ? ` ועוד ${d.renamed.length - 5}` : ''));
+      const it = { id: Date.now().toString(36), ref: p.ref || null, folder: f.id, project: t, client: c, link, files: d.files.length, bytes: d.bytes, created: new Date().toISOString() };
+      store.set('deliveries', [it, ...store.get('deliveries', []).filter(x => !(x.folder === f.id && x.project === t))].slice(0, 300));
+      out.replaceChildren(h('div', { class: 'note ok' }, h('b', {}, `הקישור מוכן · ${count(d.files.length)} · ${size(d.bytes)}`), actions(it)), warn.length ? h('div', { class: 'note' }, h('b', {}, 'כדאי לבדוק לפני השליחה:'), h('ul', {}, warn.map(w => h('li', {}, w)))) : '');
+      history_(hist);
+    } catch (e) { console.error(e); say(ERR[e.code] || ERR.http, 'bad'); }
+    make.disabled = false;
+  };
+}
+function actions(it) {
+  const txt = `${it.client ? 'שלום ' + it.client + ', ' : ''}הקבצים של "${it.project}" מוכנים.\nכדאי לפתוח במחשב, ב-Chrome או Edge:\n${it.link}`;
+  return h('div', { class: 'row', style: 'margin-top:10px' }, h('a', { class: 'btn pri', target: '_blank', rel: 'noopener', href: 'https://wa.me/?text=' + encodeURIComponent(txt) }, 'שליחה בוואטסאפ'), h('button', { onclick: e => copy(it.link, e.target) }, 'העתקת הקישור'), h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: it.link }, 'כך הלקוח רואה'));
+}
+function history_(box) {
+  const l = store.get('deliveries', []);
+  box.replaceChildren(h('h2', {}, 'מסירות קודמות'), l.length ? h('div', {}, l.slice(0, 50).map(it => h('div', { class: 'item' }, h('b', {}, it.project), h('p', { class: 'mut sm' }, [it.client, count(it.files), size(it.bytes), new Date(it.created).toLocaleDateString('he-IL')].filter(Boolean).join(' · ')), actions(it)))) : h('p', { class: 'mut' }, 'כאן יופיעו הקישורים שתיצור.'));
+}
+
+/* ---------- ניתוב ---------- */
+function route() {
+  const m = /^#d=([\w-]+)$/.exec(location.hash);
+  if (!m) return manage();
+  let o; try { o = dec(m[1]); if (!/^[\w-]{15,}$/.test(o.f)) throw 0; if (o.p && !/^\d+$/.test(o.p)) o.p = ''; } catch (e) { app.replaceChildren(h('h1', {}, 'הקישור לא שלם'), h('p', { class: 'mut' }, 'ייתכן שנחתך בהעתקה. בקשו שישלחו אותו שוב.')); return; }
+  client(o);
+}
+addEventListener('hashchange', () => location.reload());
+route();
+</script>
+</body>
+</html>
