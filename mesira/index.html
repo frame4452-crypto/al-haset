@@ -36,7 +36,7 @@ button:disabled{opacity:.5;cursor:default}
 .num{font:700 30px Rubik,sans-serif;font-variant-numeric:tabular-nums}
 details{border-top:1px solid var(--line)}details:first-of-type{border-top:0}
 summary{cursor:pointer;padding:13px 2px;font:600 17px Rubik,sans-serif;overflow-wrap:anywhere}
-summary span{font:400 15px Assistant,sans-serif;color:var(--mut);margin-inline-start:8px}
+summary bdi{unicode-bidi:isolate}summary span{unicode-bidi:isolate;font:400 15px Assistant,sans-serif;color:var(--mut);margin-inline-start:8px}
 .f{display:grid;grid-template-columns:58px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 2px;border-top:1px solid #F0F1F5}
 .th{width:58px;height:42px;border-radius:8px;background:#EEF0F5;display:grid;place-items:center;overflow:hidden;font:600 11px Rubik,sans-serif;color:var(--mut);padding:0;border:0;min-height:0;position:relative}
 .th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -106,6 +106,8 @@ function theme(c) {
 async function copy(t, b) { const o = b.textContent; try { await navigator.clipboard.writeText(t); b.textContent = 'הועתק ✓'; } catch (e) { prompt('העתיקו מכאן:', t); } setTimeout(() => b.textContent = o, 1800); }
 
 /* ---------- קריאת התיקייה מ-Drive ---------- */
+// קבצי מערכת של מק ו-Windows, בלי תוכן של המשתמש
+const JUNK = /^(\._.*|\.DS_Store|\.metadata_never_index|\.localized|\.apdisk|Thumbs\.db|desktop\.ini)$/i;
 class DriveError extends Error { constructor(c) { super(c); this.code = c; } }
 async function drive(path, params, key, rks) {
   const u = API + path + '?' + new URLSearchParams({ ...params, supportsAllDrives: 'true', key });
@@ -140,7 +142,7 @@ function cleanName(n) {
 async function scan(id, rk, key, onCount) {
   const root = await drive('/files/' + id, { fields: 'id,name,mimeType' }, key, rk ? [id + '/' + rk] : []);
   if (root.mimeType !== FOLDER) throw new DriveError('notfolder');
-  const res = { name: root.name, files: [], docs: [], blocked: [], renamed: [], broken: [], empty: [] };
+  const res = { name: root.name, files: [], docs: [], blocked: [], renamed: [], broken: [], empty: [], junk: 0 };
   const walk = async (fid, frk, path, trail) => {
     let kids = [], tok;
     do {
@@ -154,6 +156,7 @@ async function scan(id, rk, key, onCount) {
       catch (e) { if (e.code !== 'private') throw e; res.broken.push(path.concat(s.name).join('/')); kids[i] = null; }
     }
     kids = kids.filter(Boolean);
+    const real = kids.filter(k => k.mimeType === FOLDER || !JUNK.test(k.name)); res.junk += kids.length - real.length; kids = real;
     // שמות כפולים באותה תיקייה: הוותיק שומר על השם, השאר מקבלים מספר. הסדר קבוע בין ביקורים.
     const used = new Set();
     for (const k of kids.slice().sort((a, b) => (a.createdTime || '').localeCompare(b.createdTime || '') || a.id.localeCompare(b.id))) {
@@ -247,7 +250,7 @@ async function client(o) {
   d.files.forEach(f => { const p = f.path.join(' / '); groups.has(p) ? groups.get(p).push(f) : groups.set(p, [f]); });
   let gi = 0;
   for (const [p, fs] of groups) {
-    const det = h('details', { open: gi++ < 3 }, h('summary', {}, p || d.name, h('span', {}, `${count(fs.length)} · ${size(fs.reduce((s, f) => s + f.size, 0))}`)));
+    const det = h('details', { open: gi++ < 3 }, h('summary', {}, h('bdi', {}, p || d.name), ' ', h('span', {}, `${count(fs.length)} · ${size(fs.reduce((s, f) => s + f.size, 0))}`)));
     for (const f of fs) {
       const ext = (/\.([^.]{1,5})$/.exec(f.name) || [, 'קובץ'])[1].toUpperCase();
       const th = h(canView(f) ? 'button' : 'div', { class: 'th', ...(canView(f) ? { onclick: () => view(f), 'aria-label': 'צפייה: ' + f.name } : {}) }, ext);
@@ -380,6 +383,7 @@ function manage() {
       if (!d.files.length) warn.push('אין בתיקייה קבצים להורדה.');
       if (d.blocked.length) warn.push(`${count(d.blocked.length)} חסומים להורדה בהגדרות השיתוף: ${d.blocked.slice(0, 5).join(', ')}`);
       if (d.broken.length) warn.push(`קיצורי דרך לקבצים שלא פתוחים ללקוח: ${d.broken.slice(0, 5).join(', ')}`);
+      if (d.junk) warn.push(`קבצי מערכת נסתרים של המחשב שהלקוח לא יקבל (אין בהם תוכן שלך): ${d.junk}`);
       if (d.docs.length) warn.push(`מסמכי Google (Docs, Sheets) ייפתחו בקישור ולא יירדו עם השאר: ${d.docs.length}`);
       if (d.renamed.length) warn.push('שמות שישתנו כי הם כפולים או לא חוקיים ב-Windows: ' + d.renamed.slice(0, 5).map(r => `\u2068${r.from}\u2069 ← \u2068${r.to}\u2069`).join(', ') + (d.renamed.length > 5 ? ` ועוד ${d.renamed.length - 5}` : ''));
       const it = { id: Date.now().toString(36), ref: p.ref || null, folder: f.id, project: t, client: c, link, files: d.files.length, bytes: d.bytes, created: new Date().toISOString() };
