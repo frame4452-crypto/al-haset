@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="color-scheme" content="light">
+<meta property="og:title" content="הקבצים שלכם מוכנים להורדה">
+<meta property="og:description" content="נפתח בלי הרשמה. להורדת הכול בלחיצה אחת, פתחו במחשב.">
 <title>מסירת קבצים</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23C93F1D'/%3E%3Cpath d='M16 8v11m-5-5 5 5 5-5M9 24h14' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -52,6 +54,30 @@ ul{margin:6px 0 0;padding-inline-start:22px}
 dialog{border:0;border-radius:16px;padding:12px;width:min(960px,94vw);background:#fff}dialog::backdrop{background:#0009}
 dialog iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px;background:#111;margin-top:10px}
 @media(max-width:560px){main{padding:20px 14px 60px}.card{padding:18px 15px}.two{grid-template-columns:1fr}.big{width:100%}.f{grid-template-columns:48px minmax(0,1fr) auto}.th{width:48px}}
+/* דף הלקוח */
+.cl{background:radial-gradient(120% 520px at 50% -80px,color-mix(in srgb,var(--ac) 26%,#fff),color-mix(in srgb,var(--ac) 5%,#fff) 78%) no-repeat color-mix(in srgb,var(--ac) 5%,#fff);overflow-x:clip}
+.cl main{padding-top:44px}
+.cl .brand{flex-direction:column;gap:12px;margin-bottom:20px;color:var(--mut);font-size:17px;font-weight:500;text-align:center}
+.cl .brand img{height:104px;max-width:min(300px,80vw)}
+.cl .logo{height:84px;min-width:84px;border-radius:50%;font-size:30px}
+.cl .hero{text-align:center;display:flex;flex-direction:column;align-items:center}
+.cl .hero h1{font-size:clamp(36px,7.4vw,76px);line-height:1.04;letter-spacing:-.01em}
+.cl .hero .lead{margin-top:14px;font-size:19px;color:var(--ink)}
+.cl .hero .row{margin-top:30px;flex-direction:column;gap:8px}
+.cl .big{border-radius:99px;min-width:min(340px,84vw);font-size:20px;padding:17px 34px;box-shadow:0 12px 28px -12px var(--ac)}
+.lnk{border:0;background:none;color:var(--ink);text-decoration:underline;text-underline-offset:5px;text-decoration-color:color-mix(in srgb,var(--ac) 60%,transparent);text-decoration-thickness:2px}
+.cl .hint{max-width:480px;margin-top:14px;font-size:15.5px;color:var(--mut);text-wrap:balance}
+.cl .hero .note{max-width:520px;background:#fff}
+.full{width:100vw;margin-inline:calc(50% - 50vw);margin-top:40px}
+.wave{display:flex;align-items:center;gap:clamp(2px,.35vw,5px);height:clamp(130px,17vw,210px);padding-inline:12px}
+.wave i{flex:1 1 0;min-width:0;height:calc(var(--h)*1%);border-radius:9px;background:var(--ac);transition:background-color .5s}
+.wave i.e{margin-inline-end:clamp(3px,.8vw,12px)}
+.wave.run i:not(.on){background:color-mix(in srgb,var(--ac) 24%,#fff)}
+.strip{display:flex;height:clamp(140px,21vw,270px);background:color-mix(in srgb,var(--ac) 14%,#fff)}
+.strip button{flex:1 1 0;min-width:0;height:100%;padding:0;border:0;border-radius:0;background:none;overflow:hidden}
+.strip img{width:100%;height:100%;object-fit:cover;transition:scale .4s}.strip button:hover img{scale:1.05}
+.cl .card{border:0;box-shadow:0 2px 20px -8px color-mix(in srgb,var(--ac) 35%,transparent);margin-top:32px;padding:26px}
+@media(max-width:560px){.cl main{padding-top:28px}.cl .card{padding:20px 15px}.strip button:nth-child(n+5){display:none}.wave i:nth-child(3n){display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -280,9 +306,35 @@ const FERR = {
 };
 const idb = (mode, fn) => new Promise(ok => { try { const r = indexedDB.open('mesira-dirs', 1); r.onupgradeneeded = () => r.result.createObjectStore('d'); r.onerror = () => ok(null); r.onsuccess = () => { const q = fn(r.result.transaction('d', mode).objectStore('d')); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }; } catch (e) { ok(null); } });
 
+// גל קול מעוטר: לכל קובץ סאונד קטע משלו, לפי הגודל. בזמן ההורדה הוא מתמלא ומשמש מד התקדמות
+function wave(files) {
+  const a = files.filter(f => /^audio\//.test(f.type) || /\.(wav|mp3|aif+|flac|m4a|ogg|bwf)$/i.test(f.name)); if (!a.length) return null;
+  const N = 132, w = a.slice(0, 26).map(f => Math.sqrt(f.size + 1)), sum = w.reduce((x, y) => x + y, 0), box = h('div', { class: 'full wave', 'aria-hidden': 'true' });
+  w.forEach((x, k) => {
+    const n = Math.max(3, Math.round(x / sum * N)); let seed = [...a[k].id].reduce((q, c) => (q * 31 + c.charCodeAt(0)) >>> 0, 7);
+    for (let i = 0; i < n; i++) {
+      seed = (seed * 1103515245 + 12345) >>> 0; const r = (seed >>> 8) % 1000 / 1000, env = Math.sin(Math.PI * (i + .6) / (n + .2)) ** .55;
+      box.append(h('i', { class: i === n - 1 ? 'e' : null, style: '--h:' + Math.max(5, Math.round(env * (28 + 72 * r))) }));
+    }
+  });
+  box.fill = p => { box.classList.add('run'); const k = box.children, m = Math.round(k.length * p / 100); for (let i = 0; i < k.length; i++) k[i].classList.toggle('on', i < m); };
+  return box;
+}
+const goodThumb = f => f.thumb && /^https:\/\/[\w.-]+\.(googleusercontent|google)\.com\//.test(f.thumb);
+// רצועת תמונות מקצה לקצה, כשיש חומר מצולם
+function strip(files) {
+  const v = files.filter(f => goodThumb(f) && /^(image|video)\//.test(f.type)); if (v.length < 4) return null;
+  const n = Math.min(8, v.length), box = h('div', { class: 'full strip' });
+  for (let i = 0; i < n; i++) {
+    const f = v[Math.floor(i * v.length / n)], im = h('img', { alt: '', referrerpolicy: 'no-referrer' }), b = h('button', { 'aria-label': 'צפייה: ' + f.name, onclick: () => view(f) }, im);
+    im.onerror = () => { b.remove(); if (!box.children.length) box.remove(); }; im.src = f.thumb.replace(/=s\d+$/, '=s600'); box.append(b);
+  }
+  return box;
+}
 async function client(o, sid) {
   const key = o.k || BUILT_IN_KEY; theme(o.a); document.title = (o.t || 'קבצים') + (o.s ? ' · ' + o.s : '');
-  const lead = h('p', { class: 'mut' }, 'קורא את רשימת הקבצים…');
+  document.body.classList.add('cl');
+  const lead = h('p', { class: 'lead' }, 'קורא את רשימת הקבצים…');
   const hero = h('section', { class: 'hero' }, h('h1', {}, o.t || 'הקבצים שלכם מוכנים'), lead);
   app.replaceChildren(brand(o, key), hero);
   let d;
@@ -297,11 +349,14 @@ async function client(o, sid) {
   const full = 'showDirectoryPicker' in window && !/Android|iPhone|iPad/i.test(navigator.userAgent);
   const go = h('button', { class: 'pri big' }, 'הורדת הכול למחשב');
   const pauseB = h('button', { hidden: true }, 'השהיה');
+  const toList = h('button', { class: 'lnk', onclick: () => document.getElementById('files').scrollIntoView({ behavior: 'smooth' }) }, (v => v.length ? v.every(f => /^audio/.test(f.type)) ? 'האזנה לקבצים' : v.some(f => /^audio/.test(f.type)) ? 'צפייה והאזנה לקבצים' : 'צפייה בקבצים' : 'לרשימת הקבצים')(d.files.filter(canView)));
   if (d.files.length) {
-    if (full) hero.append(h('div', { class: 'row' }, go), h('p', { class: 'mut sm' }, 'בחרו איפה לשמור. אם הדפדפן מסרב לתיקייה כמו "הורדות" או "שולחן העבודה", צרו בתוכה תיקייה חדשה ובחרו אותה.'));
+    if (full) hero.append(h('div', { class: 'row' }, go, toList), h('p', { class: 'hint' }, 'תבחרו תיקייה במחשב, והכול יישמר בה מסודר. אם הדפדפן מסרב ל"הורדות" או ל"שולחן העבודה", צרו שם תיקייה חדשה.'));
     else hero.append(h('div', { class: 'note' }, 'כדי להוריד הכול בלחיצה אחת, עם סדר התיקיות, פתחו את הקישור במחשב בדפדפן Chrome או Edge. כאן אפשר להוריד כל קובץ בנפרד.'),
-      h('div', { class: 'row' }, h('button', { onclick: e => copy(location.href, e.target) }, 'העתקת הקישור למחשב')));
+      h('div', { class: 'row' }, h('button', { class: 'pri big', onclick: e => copy(location.href, e.target) }, 'העתקת הקישור למחשב'), toList));
   } else hero.append(h('div', { class: 'note' }, 'עדיין אין כאן קבצים להורדה. נסו שוב מאוחר יותר.'));
+
+  const pic = strip(d.files) || wave(d.files); if (pic) app.append(pic);
 
   // התקדמות
   const num = h('div', { class: 'num' }), fill = h('i'), info = h('p', { class: 'mut' }), msg = h('div', { 'aria-live': 'polite' });
@@ -316,7 +371,7 @@ async function client(o, sid) {
   if (extra.length) app.append(h('div', { class: 'note' }, extra));
 
   // רשימת הקבצים
-  const list = h('section', { class: 'card' }, h('h2', {}, 'הקבצים')), st = [], groups = new Map();
+  const list = h('section', { class: 'card', id: 'files' }, h('h2', {}, 'הקבצים')), st = [], groups = new Map();
   d.files.forEach(f => { const p = f.path.join(' / '); groups.has(p) ? groups.get(p).push(f) : groups.set(p, [f]); });
   let gi = 0;
   for (const [p, fs] of groups) {
@@ -324,7 +379,7 @@ async function client(o, sid) {
     for (const f of fs) {
       const ext = (/\.([^.]{1,5})$/.exec(f.name) || [, 'קובץ'])[1].toUpperCase();
       const th = h(canView(f) ? 'button' : 'div', { class: 'th', ...(canView(f) ? { onclick: () => view(f), 'aria-label': 'צפייה: ' + f.name } : {}) }, ext);
-      if (f.thumb && /^https:\/\/[\w.-]+\.(googleusercontent|google)\.com\//.test(f.thumb)) { const im = h('img', { loading: 'lazy', alt: '', referrerpolicy: 'no-referrer' }); im.onerror = () => im.remove(); im.src = f.thumb; th.append(im); }
+      if (goodThumb(f)) { const im = h('img', { loading: 'lazy', alt: '', referrerpolicy: 'no-referrer' }); im.onerror = () => im.remove(); im.src = f.thumb; th.append(im); }
       st[f.i] = h('div', { class: 'st' }, size(f.size));
       det.append(h('div', { class: 'f' }, th, h('div', { style: 'min-width:0' }, h('div', { class: 'nm' }, f.name), st[f.i]), h('a', { class: 'btn dl', onclick: () => tr && tr.click(f.id), href: direct(f), rel: 'noopener', 'aria-label': 'הורדת ' + f.name }, 'הורדה')));
     }
@@ -362,7 +417,7 @@ async function client(o, sid) {
     const S = d.files.map(f => ({ state: 'queued', got: 0 })); let paused = false, marks = [], loaded = 0;
     const paint = () => {
       const got = S.reduce((s, x) => s + (x.state === 'error' ? 0 : x.got), 0), done = S.filter(x => x.state === 'done').length, pct = d.bytes ? got / d.bytes * 100 : done / S.length * 100;
-      num.textContent = `${size(got)} מתוך ${size(d.bytes)}`; fill.style.width = pct + '%'; bar.setAttribute('aria-valuenow', Math.floor(pct));
+      num.textContent = `${size(got)} מתוך ${size(d.bytes)}`; fill.style.width = pct + '%'; if (pic && pic.fill) pic.fill(pct); bar.setAttribute('aria-valuenow', Math.floor(pct));
       const now = Date.now(); marks.push([now, loaded]); marks = marks.filter(m => now - m[0] < 15000);
       const dt = now - marks[0][0], sp = dt > 2000 ? (loaded - marks[0][1]) / dt * 1000 : 0, left = sp > 0 ? (d.bytes - got) / sp : 0;
       const act = S.filter(x => ['loading', 'checking', 'waiting'].includes(x.state));
