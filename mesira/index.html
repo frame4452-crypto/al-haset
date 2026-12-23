@@ -136,6 +136,8 @@ async function copy(t, b) { const o = b.textContent; try { await navigator.clipb
 const FB = { apiKey: 'AIzaSyCxE53eaF3yluElTZbQR4R7_yookALKDZc', authDomain: 'al-haset.firebaseapp.com', projectId: 'al-haset', appId: '1:310857119045:web:c955cec474adeb14f1fa2c' };
 const DOCS = `projects/${FB.projectId}/databases/(default)/documents`;
 const FS = ((LOCAL && new URLSearchParams(location.search).get('fs')) || 'https://firestore.googleapis.com/v1') + '/' + DOCS;
+// כתובת קצרה ללקוח: /al-haset/m/#מזהה, מפנה לכאן
+const shortUrl = id => /\/mesira\/(index\.html)?$/.test(location.pathname) ? new URL('../m/#' + id, location.origin + location.pathname).href : location.href.split('#')[0] + '#s=' + id;
 const rid = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'[b % 57]).join('');
 const S_ = v => ({ stringValue: String(v) }), N_ = v => ({ integerValue: String(Math.round(v)) }), A_ = v => ({ arrayValue: { values: v.map(S_) } });
 const un = v => v == null ? null : 'integerValue' in v ? +v.integerValue : 'arrayValue' in v ? (v.arrayValue.values || []).map(un) : v.stringValue ?? v.timestampValue ?? null;
@@ -503,7 +505,8 @@ function manage() {
     pulled = true; app.replaceChildren(h('p', { class: 'mut' }, 'טוען…')); return pullSettings().then(manage);
   }
   if (!pushed) { pushed = true; pushSettings(); }
-  theme(s.color); document.title = 'מסירת קבצים'; const p = preset(); if (/^https:\/\/claude\.ai\/artifact\/[A-Za-z0-9]+$/.test(p.back || '')) store.set('back', p.back);
+  theme(s.color); document.title = 'מסירת קבצים'; const p = preset(); if (p.ref && dayOf(p.ref) && (!p.project || p.project === p.client)) p.project = 'יום צילום ' + dayOf(p.ref).replace(/\.\d{4}$/, '');
+  if (/^https:\/\/claude\.ai\/artifact\/[A-Za-z0-9]+$/.test(p.back || '')) store.set('back', p.back);
   const day = dayOf(p.ref), out = h('div', { 'aria-live': 'polite' }), hist = h('section', { class: 'card' });
   const make = h('button', { class: 'pri big' }, 'בדיקה ויצירת קישור');
   app.replaceChildren(h('div', { class: 'row', style: 'justify-content:space-between' }, h('h1', {}, 'מסירת קבצים'), h('button', { onclick: () => settings(false) }, 'הגדרות')),
@@ -523,9 +526,9 @@ function manage() {
       const o = { f: f.id, r: f.rk, t, c: c || undefined, s: s.name, a: s.color, p: phone || undefined, l: logo ? logo.id : undefined, k: BUILT_IN_KEY ? undefined : key, u: s.hook || undefined };
       const base = location.href.split('#')[0], u = (await auth()).user; let link = base + '#d=' + enc(o), sid = null;
       if (u) try {
-        const id = rid(16);
+        const id = rid(12);
         await fsq('/mesira?documentId=' + id, { fields: { owner: S_(u.uid), created: { timestampValue: new Date().toISOString() }, data: S_(JSON.stringify({ o, files: d.files.length, bytes: d.bytes, ref: p.ref || null })) } }, u);
-        sid = id; link = base + '#s=' + id;
+        sid = id; link = shortUrl(id);
       } catch (e) { console.error(e); }
       const warn = [];
       if (!sid) warn.push(u ? 'המעקב עוד לא מופעל, ולכן זה קישור ארוך בלי מעקב.' : 'לא נכנסת עם Google, ולכן זה קישור ארוך בלי מעקב.');
@@ -545,7 +548,8 @@ function manage() {
   };
 }
 function actions(it) {
-  const txt = `${it.client ? 'שלום ' + it.client + ', ' : ''}הקבצים של "${it.project}" מוכנים.\nכדאי לפתוח במחשב, ב-Chrome או Edge:\n${it.link}`;
+  const same = !it.project || (it.client && it.project.trim() === it.client.trim());
+  const txt = `${it.client ? it.client + ', ' : ''}הקבצים${same ? '' : ' של ' + it.project} מוכנים, עדיף לפתוח במחשב:\n${it.link}`;
   return h('div', { class: 'row', style: 'margin-top:10px' }, h('a', { class: 'btn pri', target: '_blank', rel: 'noopener', href: 'https://wa.me/?text=' + encodeURIComponent(txt) }, 'שליחה בוואטסאפ'), h('button', { onclick: e => copy(it.link, e.target) }, 'העתקת הקישור'), h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: it.link }, 'כך הלקוח רואה'));
 }
 const when = t => new Date(t).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -583,9 +587,9 @@ async function history_(box, ref) {
   }
   try {
     const q = await fsq(':runQuery', { structuredQuery: { from: [{ collectionId: 'mesira' }], where: { fieldFilter: { field: { fieldPath: 'owner' }, op: 'EQUAL', value: S_(u.uid) } }, limit: 500 } }, u);
-    const base = location.href.split('#')[0]; let links = {};
+    let links = {};
     try { const m = (await fsq(`/data/users/${u.uid}/mesira`, null, u)).fields; links = Object.fromEntries(Object.entries((m.links && m.links.mapValue.fields) || {}).map(([k, v]) => [k, un(v)])); } catch (e) {}
-    const cloud = q.filter(x => x.document).map(x => { const d = undoc(x.document), j = JSON.parse(d.data); return { sid: d._id, folder: j.o.f, project: j.o.t, client: j.o.c, key: j.o.k, rk: j.o.r, files: j.files, bytes: j.bytes, ref: d._id in links ? links[d._id] : j.ref, created: d.created, link: base + '#s=' + d._id }; });
+    const cloud = q.filter(x => x.document).map(x => { const d = undoc(x.document), j = JSON.parse(d.data); return { sid: d._id, folder: j.o.f, project: j.o.t, client: j.o.c, key: j.o.k, rk: j.o.r, files: j.files, bytes: j.bytes, ref: d._id in links ? links[d._id] : j.ref, created: d.created, link: shortUrl(d._id) }; });
     const all = cloud.concat(local.filter(x => !x.sid)).sort((x, y) => new Date(y.created) - new Date(x.created));
     store.set('deliveries', all.slice(0, 300)); cur = ref; draw(all, u); backLink(body, all, u);
   } catch (e) { console.error(e); if (e.status !== 403) body.prepend(h('p', { class: 'mut' }, 'המעקב לא נטען כרגע.')); }
