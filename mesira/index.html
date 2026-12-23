@@ -78,6 +78,21 @@ dialog iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px;backgroun
 .strip img{width:100%;height:100%;object-fit:cover;transition:scale .4s}.strip button:hover img{scale:1.05}
 .cl .card{border:0;box-shadow:0 2px 20px -8px color-mix(in srgb,var(--ac) 35%,transparent);margin-top:32px;padding:26px}
 @media(max-width:560px){.cl main{padding-top:28px}.cl .card{padding:20px 15px}.strip button:nth-child(n+5){display:none}.wave i:nth-child(3n){display:none}}
+/* הצד של בעל הסטודיו: צפוף, כמה שיותר לקוחות במסך אחד */
+.own{font-size:15px;line-height:1.4}.own main{padding:14px 14px 40px;max-width:760px}
+.own h1{font-size:21px}.own h2{font-size:16px;margin-bottom:8px}
+.own .card{padding:14px;margin-top:12px;border-radius:14px}
+.own button,.own .btn{font-size:14.5px;padding:8px 13px;min-height:42px;border-radius:10px;gap:6px}
+.own .big{width:auto;font-size:15.5px;padding:10px 20px}
+.own label{margin-top:10px;font-size:14px}.own input{font-size:16px;font-weight:400;padding:8px 11px;min-height:42px;margin-top:2px}
+.own .note{font-size:14.5px;padding:10px 12px;margin-top:10px}.own .st{font-size:14px}
+.own .item{padding:0}
+.own .hd{width:100%;border:0;border-radius:0;background:none;padding:7px 0;min-height:48px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;text-align:right;justify-content:stretch;font-weight:400}
+.hd b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hd small{display:block;font:400 13px Assistant,sans-serif;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sh{font:600 13px Assistant,sans-serif;color:var(--mut);background:#EEF0F5;border-radius:99px;padding:3px 10px;white-space:nowrap}
+.sh:empty{display:none}.sh.d{background:#E0F2E8;color:var(--ok)}.sh.l{background:#FFF0CC;color:#7A5200}.sh.o{background:#E3ECFB;color:#1D4E9E}
+.bd{padding:0 0 12px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -478,6 +493,7 @@ async function pushSettings() {
 }
 let pulled = false, pushed = false;
 function settings(first) {
+  document.body.classList.add('own');
   const s = store.get('settings', {}); let col = s.color || COLORS[0]; theme(col);
   const note = h('div', { 'aria-live': 'polite' });
   const sw = h('div', { class: 'sw' }, COLORS.map((c, i) => h('button', { style: 'background:' + c, 'aria-label': 'צבע ' + (i + 1), 'aria-pressed': String(c === col), onclick: e => { col = c; theme(c); sw.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.target))); } })));
@@ -510,18 +526,22 @@ function manage() {
   theme(s.color); document.title = 'מסירת קבצים'; const p = preset(); if (p.ref && dayOf(p.ref) && (!p.project || p.project === p.client)) p.project = 'יום צילום ' + dayOf(p.ref).replace(/\.\d{4}$/, '');
   if (/^https:\/\/claude\.ai\/artifact\/[A-Za-z0-9]+$/.test(p.back || '')) store.set('back', p.back);
   const day = dayOf(p.ref), out = h('div', { 'aria-live': 'polite' }), hist = h('section', { class: 'card' });
-  const make = h('button', { class: 'pri big' }, 'בדיקה ויצירת קישור');
-  app.replaceChildren(h('div', { class: 'row', style: 'justify-content:space-between' }, h('h1', {}, 'מסירת קבצים'), h('button', { onclick: () => settings(false) }, 'הגדרות')),
-    h('section', { class: 'card' }, h('h2', {}, 'מסירה חדשה'), day ? h('p', { class: 'mut' }, 'קשורה ליום הצילום ' + day) : null,
+  document.body.classList.add('own');
+  const make = h('button', { class: 'pri big' }, 'בדיקה ויצירת קישור'), show = !!(p.ref || p.folder || p.client || p.project || !store.get('deliveries', []).length || window.__open);
+  const form = h('section', { class: 'card', hidden: !show }), plus = h('button', { class: 'pri', hidden: show, onclick: () => { form.hidden = false; plus.hidden = true; document.getElementById('n-f').focus(); } }, '+ מסירה חדשה');
+  app.replaceChildren(h('div', { class: 'row', style: 'justify-content:space-between' }, h('h1', {}, 'מסירת קבצים'), h('div', { class: 'row' }, plus, h('button', { onclick: () => settings(false) }, 'הגדרות'))),
+    form, hist);
+  fold = p.ref || p.folder || p.client || p.project || window.__open ? null : () => { if (![...form.querySelectorAll('input')].some(i => i.value)) { form.hidden = true; plus.hidden = false; } fold = null; };
+  form.append(h('h2', {}, 'מסירה חדשה'), day ? h('p', { class: 'mut' }, 'קשורה ליום הצילום ' + day) : '',
       field('קישור לתיקייה ב-Drive', 'n-f', p.folder, 'https://drive.google.com/drive/folders/…', '', { dir: 'ltr' }),
       h('div', { class: 'two' }, field('פרויקט', 'n-t', p.project, 'זו הכותרת שהלקוח רואה'), field('לקוח', 'n-c', p.client, '', '(לא חובה)')),
-      h('div', { class: 'row', style: 'margin-top:20px' }, make), out), hist);
+      h('div', { class: 'row', style: 'margin-top:20px' }, make), out);
   history_(hist, p.ref);
   make.onclick = async () => {
     const f = parseDrive(val('n-f')), t = val('n-t'), c = val('n-c'), key = BUILT_IN_KEY || s.key;
     const say = (x, cl) => out.replaceChildren(h('div', { class: 'note ' + (cl || '') }, x));
     if (!f) return say('הדביקו קישור לתיקייה מ-Drive.', 'bad'); if (!t) return say('כתבו שם פרויקט.', 'bad');
-    make.disabled = true; say('בודק את התיקייה…');
+    fold = null; make.disabled = true; say('בודק את התיקייה…');
     try {
       const d = await scan(f.id, f.rk, key, n => say(`בודק את התיקייה… ${n.toLocaleString('he')}`));
       const phone = (s.phone || '').replace(/\D/g, '').replace(/^0/, '972'), logo = s.logo && parseDrive(s.logo);
@@ -555,7 +575,7 @@ function actions(it) {
   return h('div', { class: 'row', style: 'margin-top:10px' }, h('a', { class: 'btn pri', target: '_blank', rel: 'noopener', href: 'https://wa.me/?text=' + encodeURIComponent(txt) }, 'שליחה בוואטסאפ'), h('button', { onclick: e => copy(it.link, e.target) }, 'העתקת הקישור'), h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: it.link }, 'כך הלקוח רואה'));
 }
 const when = t => new Date(t).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
-let cur = null;
+let cur = null, fold = null;
 // חזרה ל"ניהול חכם" עם המצב של כל הימים, כדי שה-V הירוק יתעדכן שם
 async function backLink(body, all, u) {
   const back = store.get('back', ''), cfg = store.get('settings', {}); if (!back && !cfg.hook) return;
@@ -571,14 +591,16 @@ async function backLink(body, all, u) {
   if (fail) { card.textContent = 'המצב לא נטען. רענן את הדף כדי לעדכן את היומן.'; card.className = 'note'; return; }
   const one = a => a.every(c => c === 'd') ? 'd' : a.some(c => c === 'd' || c === 'p') ? 'p' : a.includes('o') ? 'o' : 'n';
   const hash = 'msr-' + Object.keys(days).map(k => k.slice(0, 10).replace(/-/g, '') + (k.length > 10 ? 'x' + k.slice(11) : '') + one(days[k])).join('-');
-  card.replaceChildren(h('p', {}, 'כדי שהיומן ב"ניהול חכם" יתעדכן, חזור אליו מכאן:'), h('div', { class: 'row', style: 'margin-top:10px' }, h('a', { class: 'btn pri', target: '_blank', rel: 'noopener', href: back + '#' + hash }, 'עדכון היומן ב"ניהול חכם"')));
+  card.replaceChildren(h('div', { class: 'row' }, h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: back + '#' + hash }, 'עדכון היומן ב"ניהול חכם"')));
 }
 async function visits(it, u) { return ((await fsq(`/mesira/${it.sid}/visits?pageSize=100`, null, u)).documents || []).map(undoc); }
 const code = v => v.some(x => x.state === 'done') ? 'd' : v.some(x => x.n || (x.clicks || []).length) ? 'p' : v.length ? 'o' : 'n';
 async function history_(box, ref) {
   const local = store.get('deliveries', []), body = h('div');
-  box.replaceChildren(h('h2', {}, 'מסירות קודמות'), body);
-  const draw = (l, u) => body.replaceChildren(l.length ? h('div', {}, l.slice(0, 50).map((it, i) => row(it, u, i < 15))) : h('p', { class: 'mut' }, 'כאן יופיעו הקישורים שתיצור.'));
+  const find = h('input', { type: 'search', placeholder: 'חיפוש לקוח או פרויקט', 'aria-label': 'חיפוש לקוח או פרויקט', hidden: true, style: 'margin-bottom:6px' });
+  find.oninput = () => { const q = find.value.trim(); body.querySelectorAll('.item').forEach(e => e.hidden = !!q && !e.dataset.q.includes(q)); };
+  box.replaceChildren(h('h2', {}, 'מסירות'), find, body);
+  const draw = (l, u) => { find.hidden = l.length < 8; body.replaceChildren(l.length ? h('div', {}, l.slice(0, 100).map((it, i) => row(it, u, i < 25))) : h('p', { class: 'mut' }, 'כאן יופיעו הקישורים שתיצור.')); find.oninput(); };
   draw(local, null);
   const a = await auth(), u = a.user;
   if (!u) {
@@ -593,12 +615,16 @@ async function history_(box, ref) {
     try { const m = (await fsq(`/data/users/${u.uid}/mesira`, null, u)).fields; links = Object.fromEntries(Object.entries((m.links && m.links.mapValue.fields) || {}).map(([k, v]) => [k, un(v)])); } catch (e) {}
     const cloud = q.filter(x => x.document).map(x => { const d = undoc(x.document), j = JSON.parse(d.data); return { sid: d._id, folder: j.o.f, project: j.o.t, client: j.o.c, key: j.o.k, rk: j.o.r, files: j.files, bytes: j.bytes, ref: d._id in links ? links[d._id] : j.ref, created: d.created, link: shortUrl(d._id) }; });
     const all = cloud.concat(local.filter(x => !x.sid)).sort((x, y) => new Date(y.created) - new Date(x.created));
-    store.set('deliveries', all.slice(0, 300)); cur = ref; draw(all, u); backLink(body, all, u);
+    store.set('deliveries', all.slice(0, 300)); cur = ref; draw(all, u); if (all.length && fold) fold(); backLink(body, all, u);
   } catch (e) { console.error(e); if (e.status !== 403) body.prepend(h('p', { class: 'mut' }, 'המעקב לא נטען כרגע.')); }
 }
 function row(it, u, now) {
-  const st = h('p', { class: 'st', style: 'font-size:16px' }), more = h('div'), acts = actions(it), el = h('div', { class: 'item' }, h('b', {}, it.project), h('p', { class: 'mut sm' }, [it.client, count(it.files), size(it.bytes), new Date(it.created).toLocaleDateString('he-IL'), dayOf(it.ref) && 'יום צילום ' + dayOf(it.ref)].filter(Boolean).join(' · ')), st, acts, more);
-  if (!it.sid) { st.textContent = 'קישור ישן, בלי מעקב'; return el; }
+  const st = h('p', { class: 'st' }), sh = h('span', { class: 'sh' }), more = h('div'), acts = actions(it), dm = t => { const x = new Date(t); return x.getDate() + '.' + (x.getMonth() + 1); };
+  const bd = h('div', { class: 'bd', hidden: !window.__open }, h('p', { class: 'mut' }, `${size(it.bytes)} · נוצר ${new Date(it.created).toLocaleDateString('he-IL')}${dayOf(it.ref) ? ' · יום צילום ' + dayOf(it.ref) : ''}`), st, acts, more);
+  const hd = h('button', { class: 'hd', 'aria-expanded': String(!bd.hidden), onclick: () => { const o = bd.hidden; el.parentNode.querySelectorAll('.bd').forEach(x => { x.hidden = true; x.previousSibling.setAttribute('aria-expanded', 'false'); }); bd.hidden = !o; hd.setAttribute('aria-expanded', String(o)); } },
+    h('span', { style: 'min-width:0' }, h('b', {}, it.project), h('small', {}, [it.client && it.client !== it.project ? it.client : '', dayOf(it.ref) ? 'צילום ' + dayOf(it.ref).replace(/\.\d{4}$/, '') : dm(it.created), count(it.files)].filter(Boolean).join(' · '))), sh);
+  const el = h('div', { class: 'item', 'data-q': it.project + ' ' + (it.client || '') }, hd, bd);
+  if (!it.sid) { sh.textContent = 'ללא מעקב'; st.textContent = 'קישור ישן, בלי מעקב'; return el; }
   if (!u) return el;
   let vis = [];
   const load = async () => {
@@ -608,6 +634,7 @@ function row(it, u, now) {
     const full = vis.find(v => v.state === 'done'), live = vis.find(v => v.state === 'loading' && Date.now() - new Date(v.last) < 180000), best = vis.slice().sort((a, b) => b.n - a.n)[0], open = vis.length && vis.map(v => v.first).sort()[0], cl = new Set(vis.flatMap(v => v.clicks || [])).size;
     st.textContent = full ? `ירד במלואו ונבדק ✓ · ${when(full.last)}` : live ? `יורד עכשיו: ${live.n} מתוך ${count(live.total)}` : best && best.n ? `ירדו ${best.n} מתוך ${count(best.total)} · ${best.state === 'paused' ? 'הלקוח השהה' : 'נעצר'} ב-${when(best.last)}` : cl ? `נפתח · התחיל להוריד ${count(cl)} בנפרד` : open ? `נפתח ב-${when(open)}, עוד לא ירד` : 'עוד לא נפתח';
     st.className = 'st' + (full ? ' done' : '');
+    sh.textContent = full ? 'ירד ✓' : live ? `יורד ${live.n}/${live.total}` : best && best.n ? `חלקי ${best.n}/${best.total}` : cl ? 'ירד חלק' : open ? 'נפתח' : 'לא נפתח'; sh.className = 'sh ' + (full ? 'd' : live || (best && best.n) || cl ? 'l' : open ? 'o' : '');
   };
   const detail = async () => {
     await load(); more.replaceChildren(h('p', { class: 'mut' }, 'טוען…'));
