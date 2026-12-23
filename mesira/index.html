@@ -136,8 +136,9 @@ async function copy(t, b) { const o = b.textContent; try { await navigator.clipb
 const FB = { apiKey: 'AIzaSyCxE53eaF3yluElTZbQR4R7_yookALKDZc', authDomain: 'al-haset.firebaseapp.com', projectId: 'al-haset', appId: '1:310857119045:web:c955cec474adeb14f1fa2c' };
 const DOCS = `projects/${FB.projectId}/databases/(default)/documents`;
 const FS = ((LOCAL && new URLSearchParams(location.search).get('fs')) || 'https://firestore.googleapis.com/v1') + '/' + DOCS;
-// כתובת קצרה ללקוח: /al-haset/m/#מזהה, מפנה לכאן
-const shortUrl = id => /\/mesira\/(index\.html)?$/.test(location.pathname) ? new URL('../m/#' + id, location.origin + location.pathname).href : location.href.split('#')[0] + '#s=' + id;
+// כתובת ללקוח: האתר שבהגדרות (עותק של הדף הזה), ואם אין, /al-haset/m/#מזהה שמפנה לכאן
+const SITE = /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}\/?$/;
+const shortUrl = id => SITE.test(store.get('settings', {}).site || '') ? store.get('settings', {}).site.replace(/\/?$/, '/#') + id : /\/mesira\/(index\.html)?$/.test(location.pathname) ? new URL('../m/#' + id, location.origin + location.pathname).href : location.href.split('#')[0] + '#s=' + id;
 const rid = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'[b % 57]).join('');
 const S_ = v => ({ stringValue: String(v) }), N_ = v => ({ integerValue: String(Math.round(v)) }), A_ = v => ({ arrayValue: { values: v.map(S_) } });
 const un = v => v == null ? null : 'integerValue' in v ? +v.integerValue : 'arrayValue' in v ? (v.arrayValue.values || []).map(un) : v.stringValue ?? v.timestampValue ?? null;
@@ -486,13 +487,14 @@ function settings(first) {
     field('לוגו', 's-logo', s.logo, 'קישור לתמונה ב-Drive', '(לא חובה) התמונה צריכה להיות פתוחה לכל מי שיש לו קישור', { dir: 'ltr' }),
     h('label', {}, 'צבע'), sw,
     BUILT_IN_KEY ? null : field('מפתח גישה של Google', 's-key', s.key, 'AIza…', 'נשמר בדפדפן הזה ונכלל בקישורים ללקוחות, לכן חשוב להגביל אותו', { dir: 'ltr', spellcheck: 'false' }),
+    field('הכתובת שהלקוח מקבל', 's-site', s.site, 'https://name.github.io', '(לא חובה)', { dir: 'ltr', spellcheck: 'false' }),
     field('כתובת השליח', 's-hook', s.hook, 'https://script.google.com/macros/s/…/exec', '(לא חובה) מעדכן את "ניהול חכם" לבד', { dir: 'ltr', spellcheck: 'false' }),
     note, h('div', { class: 'row', style: 'margin-top:20px' },
       h('button', { class: 'pri', onclick: () => {
         const phone = val('s-phone').replace(/\D/g, '').replace(/^0/, '972'), logo = val('s-logo') ? parseDrive(val('s-logo')) : null, key = BUILT_IN_KEY ? '' : val('s-key');
-        const bad = !val('s-name') ? 'חסר שם הסטודיו.' : val('s-logo') && !logo ? 'הקישור ללוגו לא נראה כמו קישור של Drive.' : !BUILT_IN_KEY && !/^AIza[\w-]{30,}$/.test(key) ? 'מפתח הגישה לא נראה שלם. הוא מתחיל ב-AIza.' : val('s-phone') && phone.length < 11 ? 'מספר הטלפון לא שלם.' : val('s-hook') && !HOOK.test(val('s-hook')) ? 'כתובת השליח לא נראית שלמה. היא מסתיימת ב-/exec.' : '';
+        const bad = !val('s-name') ? 'חסר שם הסטודיו.' : val('s-logo') && !logo ? 'הקישור ללוגו לא נראה כמו קישור של Drive.' : !BUILT_IN_KEY && !/^AIza[\w-]{30,}$/.test(key) ? 'מפתח הגישה לא נראה שלם. הוא מתחיל ב-AIza.' : val('s-phone') && phone.length < 11 ? 'מספר הטלפון לא שלם.'   : val('s-site') && !SITE.test(val('s-site')) ? 'כתובת הלקוח צריכה להיות בצורה https://name.github.io' : val('s-hook') && !HOOK.test(val('s-hook')) ? 'כתובת השליח לא נראית שלמה. היא מסתיימת ב-/exec.' : '';
         if (bad) return note.replaceChildren(h('div', { class: 'note bad' }, bad));
-        if (!store.set('settings', { name: val('s-name'), phone: val('s-phone'), logo: val('s-logo'), color: col, key, hook: val('s-hook') || undefined, tok: s.tok || rid(32) })) return note.replaceChildren(h('div', { class: 'note bad' }, 'הדפדפן לא מאפשר לשמור. בטלו גלישה בסתר ונסו שוב.'));
+        if (!store.set('settings', { name: val('s-name'), phone: val('s-phone'), logo: val('s-logo'), color: col, key, hook: val('s-hook') || undefined, site: val('s-site') || undefined, tok: s.tok || rid(32) })) return note.replaceChildren(h('div', { class: 'note bad' }, 'הדפדפן לא מאפשר לשמור. בטלו גלישה בסתר ונסו שוב.'));
         pushed = true; pushSettings(); manage();
       } }, 'שמירה'), first ? null : h('button', { onclick: manage }, 'ביטול'))));
 }
@@ -643,8 +645,9 @@ async function short(id) {
   }
 }
 function route() {
-  const sh = /^#s=([\w-]{12,40})$/.exec(location.hash); if (sh) return short(sh[1]);
+  const sh = /^#(?:s=)?([\w-]{12,40})$/.exec(location.hash); if (sh) return short(sh[1]);
   const m = /^#d=([\w-]+)$/.exec(location.hash);
+  if (!m && !LOCAL && !/\/mesira\/(index\.html)?$/.test(location.pathname)) { app.replaceChildren(h('h1', {}, 'מסירת קבצים'), h('p', { class: 'mut' }, 'כדי להגיע לקבצים, פתחו את הקישור המלא שקיבלתם.')); return; }
   if (!m) return manage();
   let o; try { o = okLink(dec(m[1])); } catch (e) { app.replaceChildren(h('h1', {}, 'הקישור לא שלם'), h('p', { class: 'mut' }, 'ייתכן שנחתך בהעתקה. בקשו שישלחו אותו שוב.')); return; }
   client(o);
