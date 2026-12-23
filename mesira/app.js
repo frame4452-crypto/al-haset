@@ -16,9 +16,9 @@
     var u = await user(); if (!u) return null;
     var fs = firebase.firestore(), mine = fs.doc('data/users/' + u.uid + '/mesira');
     var r = await Promise.all([fs.collection('mesira').where('owner', '==', u.uid).get(), mine.get()]);
-    var me = r[1].exists ? r[1].data() : {}, links = me.links || {};
+    var me = r[1].exists ? r[1].data() : {}, links = me.links || {}, priv = me.priv || {};
     var list = r[0].docs.map(function (d) {
-      var x = d.data(), j = {}; try { j = JSON.parse(x.data); } catch (e) {}
+      var x = d.data(), j = {}; try { j = JSON.parse(priv[d.id] || x.data); } catch (e) {}
       var o = j.o || {};
       return { sid: d.id, project: o.t || '', client: o.c || '', files: j.files || 0, created: time(x.created), day: d.id in links ? links[d.id] : (j.ref || '') };
     }).sort(function (a, b) { return b.created - a.created; });

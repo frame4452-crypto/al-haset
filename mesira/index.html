@@ -173,6 +173,21 @@ function auth() {
   })().catch(e => { console.error(e); authP = null; return { user: null }; }));
 }
 
+/* קוד גישה: פרטי המסירה (כולל כתובת התיקייה) מוצפנים בקוד לפני השמירה.
+   בלי הקוד אי אפשר לדעת איפה הקבצים. הקוד עצמו נשמר רק בחשבון של בעל הסטודיו. */
+const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a))), un64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+const normCode = c => (c || '').normalize('NFKC').replace(/[\s-]/g, '').toUpperCase();
+async function codeKey(code, salt) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(normCode(code)), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600000 }, k, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function seal(o, code) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  return { s: b64(salt), i: b64(iv), c: b64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await codeKey(code, salt), new TextEncoder().encode(JSON.stringify(o)))) };
+}
+async function unseal(e, code) { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(e.i) }, await codeKey(code, un64(e.s)), un64(e.c)))); }
+const newCode = () => [...crypto.getRandomValues(new Uint32Array(6))].map(n => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[n % 31]).join('');
+
 /* השליח: Apps Script פרטי של בעל הסטודיו, שרושם מה ירד בגיליון שלו */
 const HOOK = LOCAL ? /^http:\/\/127\.0\.0\.1:\d+\/exec$/ : /^https:\/\/script\.google\.com\/(a\/)?macros\/([^/]+\/)?s\/[\w-]+\/exec$/;
 async function hook(url, o) {
@@ -184,7 +199,8 @@ async function hook(url, o) {
 function tracker(id, total, url) {
   if (!id || store.get('deliveries', []).some(x => x.sid === id)) return null;
   const k = 'visit.' + id, m = store.get(k, null) || { v: rid(20), got: [], clicks: [] };
-  let st = 'open', busy = false, again = false, last = 0, timer = null, off = false;
+  const all = () => m.fin && m.got.length >= total;      // כבר ירד הכול: פתיחה חוזרת לא מבטלת את ה-✓
+  let st = all() ? 'done' : 'open', busy = false, again = false, last = 0, timer = null, off = false;
   const phone = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
   async function send() {
     clearTimeout(timer); timer = null; if (off) return; if (busy) { again = true; return; } busy = true; last = Date.now();
@@ -213,7 +229,7 @@ function tracker(id, total, url) {
   const add = (a, x) => { if (!a.includes(x)) { a.push(x); store.set(k, m); return true; } };
   send(); tell(rank());
   return {
-    state(x) { if (x !== st) { st = x; if (x === 'done') { m.fin = 1; store.set(k, m); } send(); tell(rank()); } }, got(fid) { if (add(m.got, fid)) { soon(); tell(rank()); } },
+    state(x) { if (all()) x = 'done'; if (x !== st) { st = x; if (x === 'done') { m.fin = 1; store.set(k, m); } send(); tell(rank()); } }, got(fid) { if (add(m.got, fid)) { soon(); tell(rank()); } },
     click(fid) { if (add(m.clicks, fid)) { clearTimeout(timer); timer = setTimeout(send, 1500); tell(rank()); } }
   };
 }
@@ -531,27 +547,37 @@ function manage() {
   const form = h('section', { class: 'card', hidden: !show }), plus = h('button', { class: 'pri', hidden: show, onclick: () => { form.hidden = false; plus.hidden = true; document.getElementById('n-f').focus(); } }, '+ מסירה חדשה');
   app.replaceChildren(h('div', { class: 'row', style: 'justify-content:space-between' }, h('h1', {}, 'מסירת קבצים'), h('div', { class: 'row' }, plus, h('button', { onclick: () => settings(false) }, 'הגדרות'))),
     form, hist);
+  const lock = h('input', { type: 'checkbox', id: 'n-lock', style: 'width:22px;min-height:22px;height:22px;margin:0;flex:none;accent-color:var(--ac)' }), codeI = h('input', { id: 'n-code', dir: 'ltr', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'הקוד', style: 'width:150px;margin:0;letter-spacing:.1em' }), codeB = h('div', { class: 'row', hidden: true }, codeI, h('span', { class: 'mut' }, 'אפשר לשנות. לפחות 6 תווים.'));
+  lock.onchange = () => { codeB.hidden = !lock.checked; if (lock.checked && !codeI.value) codeI.value = newCode(); };
+  const codeRow = h('div', { style: 'margin-top:12px;display:grid;gap:8px' }, h('label', { for: 'n-lock', style: 'margin:0;display:flex;gap:9px;align-items:center;min-height:32px' }, lock, 'הגנה בקוד'), codeB);
   fold = p.ref || p.folder || p.client || p.project || window.__open ? null : () => { if (![...form.querySelectorAll('input')].some(i => i.value)) { form.hidden = true; plus.hidden = false; } fold = null; };
   form.append(h('h2', {}, 'מסירה חדשה'), day ? h('p', { class: 'mut' }, 'קשורה ליום הצילום ' + day) : '',
       field('קישור לתיקייה ב-Drive', 'n-f', p.folder, 'https://drive.google.com/drive/folders/…', '', { dir: 'ltr' }),
       h('div', { class: 'two' }, field('פרויקט', 'n-t', p.project, 'זו הכותרת שהלקוח רואה'), field('לקוח', 'n-c', p.client, '', '(לא חובה)')),
+      codeRow,
       h('div', { class: 'row', style: 'margin-top:20px' }, make), out);
   history_(hist, p.ref);
   make.onclick = async () => {
     const f = parseDrive(val('n-f')), t = val('n-t'), c = val('n-c'), key = BUILT_IN_KEY || s.key;
     const say = (x, cl) => out.replaceChildren(h('div', { class: 'note ' + (cl || '') }, x));
     if (!f) return say('הדביקו קישור לתיקייה מ-Drive.', 'bad'); if (!t) return say('כתבו שם פרויקט.', 'bad');
+    const pass = lock.checked ? normCode(codeI.value) : ''; if (lock.checked && pass.length < 6) return say('הקוד צריך לפחות 6 תווים.', 'bad');
     fold = null; make.disabled = true; say('בודק את התיקייה…');
     try {
       const d = await scan(f.id, f.rk, key, n => say(`בודק את התיקייה… ${n.toLocaleString('he')}`));
       const phone = (s.phone || '').replace(/\D/g, '').replace(/^0/, '972'), logo = s.logo && parseDrive(s.logo);
       const o = { f: f.id, r: f.rk, t, c: c || undefined, s: s.name, a: s.color, p: phone || undefined, l: logo ? logo.id : undefined, k: BUILT_IN_KEY ? undefined : key, u: s.hook || undefined };
       const base = location.href.split('#')[0], u = (await auth()).user; let link = base + '#d=' + enc(o), sid = null;
+      if (pass && !u) { say('כדי להגן בקוד צריך להיכנס עם Google, למטה ברשימת המסירות.', 'bad'); make.disabled = false; return; }
+      const meta = { o, files: d.files.length, bytes: d.bytes, ref: p.ref || null };
       if (u) try {
         const id = rid(12);
-        await fsq('/mesira?documentId=' + id, { fields: { owner: S_(u.uid), created: { timestampValue: new Date().toISOString() }, data: S_(JSON.stringify({ o, files: d.files.length, bytes: d.bytes, ref: p.ref || null })) } }, u);
+        // קודם שומרים את העותק הפרטי עם הקוד, ורק אז את המסירה המוצפנת
+        if (pass) await fsq(`/data/users/${u.uid}/mesira?updateMask.fieldPaths=` + encodeURIComponent('priv.`' + id + '`'), { fields: { priv: { mapValue: { fields: { [id]: S_(JSON.stringify({ ...meta, code: pass })) } } } } }, u, 'PATCH');
+        const data = pass ? { e: await seal(o, pass), pub: { s: o.s, a: o.a, l: o.l, k: o.l ? o.k : undefined } } : meta;
+        await fsq('/mesira?documentId=' + id, { fields: { owner: S_(u.uid), created: { timestampValue: new Date().toISOString() }, data: S_(JSON.stringify(data)) } }, u);
         sid = id; link = shortUrl(id);
-      } catch (e) { console.error(e); }
+      } catch (e) { console.error(e); if (pass) { say('ההגנה בקוד לא נשמרה, ולכן לא נוצר קישור. נסה שוב.', 'bad'); make.disabled = false; return; } }
       const warn = [];
       if (!sid) warn.push(u ? 'המעקב עוד לא מופעל, ולכן זה קישור ארוך בלי מעקב.' : 'לא נכנסת עם Google, ולכן זה קישור ארוך בלי מעקב.');
       if (!d.files.length) warn.push('אין בתיקייה קבצים להורדה.');
@@ -560,7 +586,7 @@ function manage() {
       if (d.junk) warn.push(`קבצי מערכת נסתרים של המחשב שהלקוח לא יקבל (אין בהם תוכן שלך): ${d.junk}`);
       if (d.docs.length) warn.push(`מסמכי Google (Docs, Sheets) ייפתחו בקישור ולא יירדו עם השאר: ${d.docs.length}`);
       if (d.renamed.length) warn.push('שמות שישתנו כי הם כפולים או לא חוקיים ב-Windows: ' + d.renamed.slice(0, 5).map(r => `\u2068${r.from}\u2069 ← \u2068${r.to}\u2069`).join(', ') + (d.renamed.length > 5 ? ` ועוד ${d.renamed.length - 5}` : ''));
-      const it = { id: Date.now().toString(36), sid, ref: p.ref || null, folder: f.id, project: t, client: c, link, files: d.files.length, bytes: d.bytes, created: new Date().toISOString() };
+      const it = { id: Date.now().toString(36), sid, code: pass || undefined, ref: p.ref || null, folder: f.id, project: t, client: c, link, files: d.files.length, bytes: d.bytes, created: new Date().toISOString() };
       store.set('deliveries', [it, ...store.get('deliveries', []).filter(x => sid ? x.sid !== sid : !(!x.sid && x.folder === f.id && x.project === t))].slice(0, 300));
       out.replaceChildren(h('div', { class: 'note ok' }, h('b', {}, `הקישור מוכן · ${count(d.files.length)} · ${size(d.bytes)}`), actions(it)), warn.length ? h('div', { class: 'note' }, h('b', {}, 'כדאי לבדוק לפני השליחה:'), h('ul', {}, warn.map(w => h('li', {}, w)))) : '');
       if (sid && s.hook && it.ref) await hook(s.hook, { t: s.tok, rows: [{ s: sid, k: it.ref, n: t, st: 0 }] });
@@ -572,7 +598,8 @@ function manage() {
 function actions(it) {
   const same = !it.project || (it.client && it.project.trim() === it.client.trim());
   const txt = `${it.client ? it.client + ', ' : ''}הקבצים${same ? '' : ' של ' + it.project} מוכנים, עדיף לפתוח במחשב:\n${it.link}`;
-  return h('div', { class: 'row', style: 'margin-top:10px' }, h('a', { class: 'btn pri', target: '_blank', rel: 'noopener', href: 'https://wa.me/?text=' + encodeURIComponent(txt) }, 'שליחה בוואטסאפ'), h('button', { onclick: e => copy(it.link, e.target) }, 'העתקת הקישור'), h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: it.link }, 'כך הלקוח רואה'));
+  const ct = it.code ? `הקוד לפתיחת הקבצים: ${it.code}` : '';
+  return h('div', { class: 'row', style: 'margin-top:10px' }, h('a', { class: 'btn pri', target: '_blank', rel: 'noopener', href: 'https://wa.me/?text=' + encodeURIComponent(txt + (ct ? '\nהקוד יישלח בנפרד.' : '')) }, 'שליחה בוואטסאפ'), ct && h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: 'https://wa.me/?text=' + encodeURIComponent(ct) }, 'שליחת הקוד ' + it.code), h('button', { onclick: e => copy(it.link, e.target) }, 'העתקת הקישור'), h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: it.link }, 'כך הלקוח רואה'));
 }
 const when = t => new Date(t).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
 let cur = null, fold = null;
@@ -611,9 +638,9 @@ async function history_(box, ref) {
   }
   try {
     const q = await fsq(':runQuery', { structuredQuery: { from: [{ collectionId: 'mesira' }], where: { fieldFilter: { field: { fieldPath: 'owner' }, op: 'EQUAL', value: S_(u.uid) } }, limit: 500 } }, u);
-    let links = {};
-    try { const m = (await fsq(`/data/users/${u.uid}/mesira`, null, u)).fields; links = Object.fromEntries(Object.entries((m.links && m.links.mapValue.fields) || {}).map(([k, v]) => [k, un(v)])); } catch (e) {}
-    const cloud = q.filter(x => x.document).map(x => { const d = undoc(x.document), j = JSON.parse(d.data); return { sid: d._id, folder: j.o.f, project: j.o.t, client: j.o.c, key: j.o.k, rk: j.o.r, files: j.files, bytes: j.bytes, ref: d._id in links ? links[d._id] : j.ref, created: d.created, link: shortUrl(d._id) }; });
+    let links = {}, priv = {};
+    try { const m = (await fsq(`/data/users/${u.uid}/mesira`, null, u)).fields; links = Object.fromEntries(Object.entries((m.links && m.links.mapValue.fields) || {}).map(([k, v]) => [k, un(v)])); for (const [k, v] of Object.entries((m.priv && m.priv.mapValue.fields) || {})) try { priv[k] = JSON.parse(un(v)); } catch (e) {} } catch (e) {}
+    const cloud = q.filter(x => x.document).map(x => { const d = undoc(x.document), j = priv[d._id] || JSON.parse(d.data); if (!j.o) j.o = { t: 'מסירה מוגנת בקוד', f: '' }; return { code: j.code, sid: d._id, folder: j.o.f, project: j.o.t, client: j.o.c, key: j.o.k, rk: j.o.r, files: j.files, bytes: j.bytes, ref: d._id in links ? links[d._id] : j.ref, created: d.created, link: shortUrl(d._id) }; });
     const all = cloud.concat(local.filter(x => !x.sid)).sort((x, y) => new Date(y.created) - new Date(x.created));
     store.set('deliveries', all.slice(0, 300)); cur = ref; draw(all, u); if (all.length && fold) fold(); backLink(body, all, u);
   } catch (e) { console.error(e); if (e.status !== 403) body.prepend(h('p', { class: 'mut' }, 'המעקב לא נטען כרגע.')); }
@@ -622,7 +649,7 @@ function row(it, u, now) {
   const st = h('p', { class: 'st' }), sh = h('span', { class: 'sh' }), more = h('div'), acts = actions(it), dm = t => { const x = new Date(t); return x.getDate() + '.' + (x.getMonth() + 1); };
   const bd = h('div', { class: 'bd', hidden: !window.__open }, h('p', { class: 'mut' }, `${size(it.bytes)} · נוצר ${new Date(it.created).toLocaleDateString('he-IL')}${dayOf(it.ref) ? ' · יום צילום ' + dayOf(it.ref) : ''}`), st, acts, more);
   const hd = h('button', { class: 'hd', 'aria-expanded': String(!bd.hidden), onclick: () => { const o = bd.hidden; el.parentNode.querySelectorAll('.bd').forEach(x => { x.hidden = true; x.previousSibling.setAttribute('aria-expanded', 'false'); }); bd.hidden = !o; hd.setAttribute('aria-expanded', String(o)); } },
-    h('span', { style: 'min-width:0' }, h('b', {}, it.project), h('small', {}, [it.client && it.client !== it.project ? it.client : '', dayOf(it.ref) ? 'צילום ' + dayOf(it.ref).replace(/\.\d{4}$/, '') : dm(it.created), count(it.files)].filter(Boolean).join(' · '))), sh);
+    h('span', { style: 'min-width:0' }, h('b', {}, it.project), h('small', {}, [it.client && it.client !== it.project ? it.client : '', dayOf(it.ref) ? 'צילום ' + dayOf(it.ref).replace(/\.\d{4}$/, '') : dm(it.created), count(it.files), it.code ? 'בקוד' : ''].filter(Boolean).join(' · '))), sh);
   const el = h('div', { class: 'item', 'data-q': it.project + ' ' + (it.client || '') }, hd, bd);
   if (!it.sid) { sh.textContent = 'ללא מעקב'; st.textContent = 'קישור ישן, בלי מעקב';
     acts.append(h('button', { style: 'color:var(--bad)', onclick: () => {
@@ -657,6 +684,7 @@ function row(it, u, now) {
       // מסירה שירדה במלואה: ה-V ביומן נשאר גם אחרי המחיקה
       if (it.ref && code(vis) === 'd') await fsq(`/data/users/${u.uid}/mesira?updateMask.fieldPaths=` + encodeURIComponent('keep.`' + it.ref + '`'), { fields: { keep: { mapValue: { fields: { [it.ref]: S_('1') } } } } }, u, 'PATCH');
       await fsq(':commit', { writes: vis.map(v => ({ delete: `${DOCS}/mesira/${it.sid}/visits/${v._id}` })).concat({ delete: `${DOCS}/mesira/${it.sid}` }) }, u);
+      if (it.code) await fsq(`/data/users/${u.uid}/mesira?updateMask.fieldPaths=` + encodeURIComponent('priv.`' + it.sid + '`'), { fields: {} }, u, 'PATCH').catch(() => {});
       store.set('deliveries', store.get('deliveries', []).filter(x => x.sid !== it.sid)); el.remove();
       const c = store.get('settings', {}); if (c.hook) hook(c.hook, { t: c.tok, rows: [{ s: it.sid }] });
     } catch (x) { console.error(x); e.target.disabled = false; alert('המחיקה לא הצליחה. נסה שוב.'); }
@@ -672,8 +700,22 @@ function row(it, u, now) {
 
 /* ---------- ניתוב ---------- */
 const okLink = o => { if (!o || !/^[\w-]{15,}$/.test(o.f)) throw 0; if (o.p && !/^\d+$/.test(o.p)) o.p = ''; return o; };
+async function askCode(j, id) {
+  const pub = j.pub || {}, saved = store.get('code.' + id, ''); theme(pub.a); document.body.classList.add('cl'); document.title = 'קבצים מוגנים בקוד' + (pub.s ? ' · ' + pub.s : '');
+  if (saved) { try { return client(okLink(await unseal(j.e, saved)), id); } catch (e) {} }
+  const inp = h('input', { id: 'code', dir: 'ltr', autocomplete: 'one-time-code', autocapitalize: 'characters', spellcheck: 'false', 'aria-describedby': 'code-msg', style: 'text-align:center;font-size:26px;letter-spacing:.18em;max-width:300px;border-radius:14px;padding:13px' });
+  const go = h('button', { class: 'pri big' }, 'פתיחת הקבצים'), msg = h('p', { id: 'code-msg', class: 'hint', role: 'status' }, `הקוד נשלח אליכם מ${pub.s ? '-' + pub.s : 'השולח'}, בנפרד מהקישור.`);
+  const f = h('form', { class: 'row', onsubmit: async ev => {
+    ev.preventDefault(); if (!normCode(inp.value)) return inp.focus();
+    go.disabled = true; msg.textContent = 'בודק…'; let o = null;
+    try { o = okLink(await unseal(j.e, inp.value)); } catch (e) {}
+    if (o) { store.set('code.' + id, normCode(inp.value)); return client(o, id); }
+    go.disabled = false; msg.textContent = 'הקוד לא נכון. בדקו שהעתקתם את כולו.'; inp.select();
+  } }, h('label', { for: 'code', style: 'margin:0' }, 'קוד גישה'), inp, go);
+  app.replaceChildren(brand(pub, pub.k), h('section', { class: 'hero' }, h('h1', { style: 'font-size:clamp(30px,6vw,52px)' }, 'הקבצים מוגנים בקוד'), f, msg)); inp.focus();
+}
 async function short(id) {
-  try { client(okLink(JSON.parse(undoc(await fsq('/mesira/' + id)).data).o), id); }
+  try { const j = JSON.parse(undoc(await fsq('/mesira/' + id)).data); if (j.e) return askCode(j, id); client(okLink(j.o), id); }
   catch (e) {
     const gone = e.status === 404;
     app.replaceChildren(h('h1', {}, gone ? 'הקישור כבר לא פעיל' : 'לא הצלחנו לפתוח את הקישור'), h('p', { class: 'mut' }, gone ? 'בקשו קישור חדש ממי ששלח אותו.' : 'בדקו את החיבור לאינטרנט ונסו שוב.'), gone ? '' : h('div', { class: 'row', style: 'margin-top:16px' }, h('button', { class: 'pri', onclick: () => location.reload() }, 'ניסיון נוסף')));
