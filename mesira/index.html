@@ -129,8 +129,15 @@ function auth() {
   })().catch(e => { console.error(e); authP = null; return { user: null }; }));
 }
 
+/* השליח: Apps Script פרטי של בעל הסטודיו, שרושם מה ירד בגיליון שלו */
+const HOOK = LOCAL ? /^http:\/\/127\.0\.0\.1:\d+\/exec$/ : /^https:\/\/script\.google\.com\/(a\/)?macros\/([^/]+\/)?s\/[\w-]+\/exec$/;
+async function hook(url, o) {
+  if (!HOOK.test(url || '')) return false;
+  try { const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(o) }); return !!(await r.json()).ok; } catch (e) { return false; }
+}
+
 /* הצד של הלקוח: מסמך אחד לכל דפדפן, מתעדכן לכל היותר פעם בדקה */
-function tracker(id, total) {
+function tracker(id, total, url) {
   if (!id || store.get('deliveries', []).some(x => x.sid === id)) return null;
   const k = 'visit.' + id, m = store.get(k, null) || { v: rid(20), got: [], clicks: [] };
   let st = 'open', busy = false, again = false, last = 0, timer = null, off = false;
@@ -150,12 +157,20 @@ function tracker(id, total) {
     }
     store.set(k, m); busy = false; if (again) { again = false; send(); }
   }
+  // עדכון השליח: רק כשהמצב מתקדם, עם ניסיונות חוזרים עד שהתקבל
+  let hs = m.h || -1, hb = false;
+  async function tell(n, t) {
+    if (!url || hb || n <= hs) return; hb = true; const good = await hook(url, { s: id, st: n }); hb = false;
+    if (good) { hs = m.h = n; store.set(k, m); const now = rank(); if (now > hs) tell(now, 0); }
+    else if ((t || 0) < 8) setTimeout(() => tell(rank(), (t || 0) + 1), 5000 * 2 ** Math.min(t || 0, 5));
+  }
+  const rank = () => st === 'done' || m.fin ? 3 : m.got.length || m.clicks.length ? 2 : 1;
   const soon = () => { if (!timer) timer = setTimeout(send, Math.max(1500, 60000 - (Date.now() - last))); };
   const add = (a, x) => { if (!a.includes(x)) { a.push(x); store.set(k, m); return true; } };
-  send();
+  send(); tell(rank());
   return {
-    state(x) { if (x !== st) { st = x; send(); } }, got(fid) { if (add(m.got, fid)) soon(); },
-    click(fid) { if (add(m.clicks, fid)) { clearTimeout(timer); timer = setTimeout(send, 1500); } }
+    state(x) { if (x !== st) { st = x; if (x === 'done') { m.fin = 1; store.set(k, m); } send(); tell(rank()); } }, got(fid) { if (add(m.got, fid)) { soon(); tell(rank()); } },
+    click(fid) { if (add(m.clicks, fid)) { clearTimeout(timer); timer = setTimeout(send, 1500); tell(rank()); } }
   };
 }
 
@@ -278,7 +293,7 @@ async function client(o, sid) {
     return;
   }
   lead.textContent = `${o.c ? 'עבור ' + o.c + ' · ' : ''}${count(d.files.length)} · ${size(d.bytes)}`;
-  const tr = tracker(sid, d.files.length);
+  const tr = tracker(sid, d.files.length, o.u);
   const full = 'showDirectoryPicker' in window && !/Android|iPhone|iPad/i.test(navigator.userAgent);
   const go = h('button', { class: 'pri big' }, 'הורדת הכול למחשב');
   const pauseB = h('button', { hidden: true }, 'השהיה');
@@ -414,12 +429,13 @@ function settings(first) {
     field('לוגו', 's-logo', s.logo, 'קישור לתמונה ב-Drive', '(לא חובה) התמונה צריכה להיות פתוחה לכל מי שיש לו קישור', { dir: 'ltr' }),
     h('label', {}, 'צבע'), sw,
     BUILT_IN_KEY ? null : field('מפתח גישה של Google', 's-key', s.key, 'AIza…', 'נשמר בדפדפן הזה ונכלל בקישורים ללקוחות, לכן חשוב להגביל אותו', { dir: 'ltr', spellcheck: 'false' }),
+    field('כתובת השליח', 's-hook', s.hook, 'https://script.google.com/macros/s/…/exec', '(לא חובה) מעדכן את "ניהול חכם" לבד', { dir: 'ltr', spellcheck: 'false' }),
     note, h('div', { class: 'row', style: 'margin-top:20px' },
       h('button', { class: 'pri', onclick: () => {
         const phone = val('s-phone').replace(/\D/g, '').replace(/^0/, '972'), logo = val('s-logo') ? parseDrive(val('s-logo')) : null, key = BUILT_IN_KEY ? '' : val('s-key');
-        const bad = !val('s-name') ? 'חסר שם הסטודיו.' : val('s-logo') && !logo ? 'הקישור ללוגו לא נראה כמו קישור של Drive.' : !BUILT_IN_KEY && !/^AIza[\w-]{30,}$/.test(key) ? 'מפתח הגישה לא נראה שלם. הוא מתחיל ב-AIza.' : val('s-phone') && phone.length < 11 ? 'מספר הטלפון לא שלם.' : '';
+        const bad = !val('s-name') ? 'חסר שם הסטודיו.' : val('s-logo') && !logo ? 'הקישור ללוגו לא נראה כמו קישור של Drive.' : !BUILT_IN_KEY && !/^AIza[\w-]{30,}$/.test(key) ? 'מפתח הגישה לא נראה שלם. הוא מתחיל ב-AIza.' : val('s-phone') && phone.length < 11 ? 'מספר הטלפון לא שלם.' : val('s-hook') && !HOOK.test(val('s-hook')) ? 'כתובת השליח לא נראית שלמה. היא מסתיימת ב-/exec.' : '';
         if (bad) return note.replaceChildren(h('div', { class: 'note bad' }, bad));
-        if (!store.set('settings', { name: val('s-name'), phone: val('s-phone'), logo: val('s-logo'), color: col, key })) return note.replaceChildren(h('div', { class: 'note bad' }, 'הדפדפן לא מאפשר לשמור. בטלו גלישה בסתר ונסו שוב.'));
+        if (!store.set('settings', { name: val('s-name'), phone: val('s-phone'), logo: val('s-logo'), color: col, key, hook: val('s-hook') || undefined, tok: s.tok || rid(32) })) return note.replaceChildren(h('div', { class: 'note bad' }, 'הדפדפן לא מאפשר לשמור. בטלו גלישה בסתר ונסו שוב.'));
         pushed = true; pushSettings(); manage();
       } }, 'שמירה'), first ? null : h('button', { onclick: manage }, 'ביטול'))));
 }
@@ -449,7 +465,7 @@ function manage() {
     try {
       const d = await scan(f.id, f.rk, key, n => say(`בודק את התיקייה… ${n.toLocaleString('he')}`));
       const phone = (s.phone || '').replace(/\D/g, '').replace(/^0/, '972'), logo = s.logo && parseDrive(s.logo);
-      const o = { f: f.id, r: f.rk, t, c: c || undefined, s: s.name, a: s.color, p: phone || undefined, l: logo ? logo.id : undefined, k: BUILT_IN_KEY ? undefined : key };
+      const o = { f: f.id, r: f.rk, t, c: c || undefined, s: s.name, a: s.color, p: phone || undefined, l: logo ? logo.id : undefined, k: BUILT_IN_KEY ? undefined : key, u: s.hook || undefined };
       const base = location.href.split('#')[0], u = (await auth()).user; let link = base + '#d=' + enc(o), sid = null;
       if (u) try {
         const id = rid(16);
@@ -467,6 +483,7 @@ function manage() {
       const it = { id: Date.now().toString(36), sid, ref: p.ref || null, folder: f.id, project: t, client: c, link, files: d.files.length, bytes: d.bytes, created: new Date().toISOString() };
       store.set('deliveries', [it, ...store.get('deliveries', []).filter(x => sid ? x.sid !== sid : !(!x.sid && x.folder === f.id && x.project === t))].slice(0, 300));
       out.replaceChildren(h('div', { class: 'note ok' }, h('b', {}, `הקישור מוכן · ${count(d.files.length)} · ${size(d.bytes)}`), actions(it)), warn.length ? h('div', { class: 'note' }, h('b', {}, 'כדאי לבדוק לפני השליחה:'), h('ul', {}, warn.map(w => h('li', {}, w)))) : '');
+      if (sid && s.hook && it.ref) await hook(s.hook, { t: s.tok, rows: [{ s: sid, k: it.ref, n: t, st: 0 }] });
       history_(hist, p.ref);
     } catch (e) { console.error(e); say(ERR[e.code] || ERR.http, 'bad'); }
     make.disabled = false;
@@ -480,11 +497,16 @@ const when = t => new Date(t).toLocaleString('he-IL', { day: 'numeric', month: '
 let cur = null;
 // חזרה ל"ניהול חכם" עם המצב של כל הימים, כדי שה-V הירוק יתעדכן שם
 async function backLink(body, all, u) {
-  const back = store.get('back', ''); if (!back) return;
-  const l = all.filter(x => x.sid && /^\d{4}-\d\d-\d\d(~\d{1,2})?$/.test(x.ref || '')).slice(0, 40); if (!l.length) return;
+  const back = store.get('back', ''), cfg = store.get('settings', {}); if (!back && !cfg.hook) return;
+  const l = all.filter(x => x.sid && /^\d{4}-\d\d-\d\d(~\d{1,2})?$/.test(x.ref || '')).slice(0, 40); if (!l.length && !cfg.hook) return;
   const card = h('div', { class: 'note ok' }, 'בודק מה ירד…'); body.prepend(card);
   const days = {}; let fail = false;
-  await Promise.all(l.map(async x => { try { (days[x.ref] = days[x.ref] || []).push(code(await visits(x, u))); } catch (e) { fail = true; } }));
+  await Promise.all(l.map(async x => { try { (days[x.ref] = days[x.ref] || []).push(x.code = code(await visits(x, u))); } catch (e) { fail = true; } }));
+  if (!fail && cfg.hook) {
+    const good = await hook(cfg.hook, { t: cfg.tok, rows: l.map(x => ({ s: x.sid, k: x.ref, n: x.project, st: 'nopd'.indexOf(x.code) })) });
+    card.textContent = good ? 'היומן ב"ניהול חכם" מתעדכן לבד ✓' : 'השליח לא ענה, ולכן "ניהול חכם" לא יתעדכן לבד. בדוק את הכתובת בהגדרות ורענן.'; if (!good) card.className = 'note';
+    if (good || !back) return;
+  }
   if (fail) { card.textContent = 'המצב לא נטען. רענן את הדף כדי לעדכן את היומן.'; card.className = 'note'; return; }
   const one = a => a.every(c => c === 'd') ? 'd' : a.some(c => c === 'd' || c === 'p') ? 'p' : a.includes('o') ? 'o' : 'n';
   const hash = 'msr-' + Object.keys(days).map(k => k.slice(0, 10).replace(/-/g, '') + (k.length > 10 ? 'x' + k.slice(11) : '') + one(days[k])).join('-');
@@ -538,6 +560,7 @@ function row(it, u, now) {
         try {
           await fsq(':commit', { writes: vis.map(v => ({ delete: `${DOCS}/mesira/${it.sid}/visits/${v._id}` })).concat({ delete: `${DOCS}/mesira/${it.sid}` }) }, u);
           store.set('deliveries', store.get('deliveries', []).filter(x => x.sid !== it.sid)); el.remove();
+          const c = store.get('settings', {}); if (c.hook) hook(c.hook, { t: c.tok, rows: [{ s: it.sid }] });
         } catch (e) { alert('הביטול לא הצליח. נסה שוב.'); }
       } }, 'ביטול הקישור'))));
   };
