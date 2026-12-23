@@ -395,6 +395,15 @@ function field(label, id, val, ph, small, attrs) { return h('label', { for: id }
 const val = id => document.getElementById(id).value.trim();
 const COLORS = ['#C93F1D', '#1F5FBF', '#13705A', '#7A3E9D', '#B0752A', '#23262E'];
 
+// ההגדרות נשמרות גם בחשבון, כדי שלא יהיה צורך למלא אותן בכל מכשיר
+async function pullSettings() {
+  try { const u = (await auth()).user; if (!u) return null; const s = JSON.parse(undoc(await fsq(`/data/users/${u.uid}/mesira`, null, u)).settings || 'null'); if (s && s.name) { store.set('settings', s); return s; } } catch (e) {}
+  return null;
+}
+async function pushSettings() {
+  try { const u = (await auth()).user, s = store.get('settings', null); if (u && s) await fsq(`/data/users/${u.uid}/mesira?updateMask.fieldPaths=settings`, { fields: { settings: S_(JSON.stringify(s)) } }, u, 'PATCH'); } catch (e) { console.error(e); }
+}
+let pulled = false, pushed = false;
 function settings(first) {
   const s = store.get('settings', {}); let col = s.color || COLORS[0]; theme(col);
   const note = h('div', { 'aria-live': 'polite' });
@@ -411,17 +420,22 @@ function settings(first) {
         const bad = !val('s-name') ? 'חסר שם הסטודיו.' : val('s-logo') && !logo ? 'הקישור ללוגו לא נראה כמו קישור של Drive.' : !BUILT_IN_KEY && !/^AIza[\w-]{30,}$/.test(key) ? 'מפתח הגישה לא נראה שלם. הוא מתחיל ב-AIza.' : val('s-phone') && phone.length < 11 ? 'מספר הטלפון לא שלם.' : '';
         if (bad) return note.replaceChildren(h('div', { class: 'note bad' }, bad));
         if (!store.set('settings', { name: val('s-name'), phone: val('s-phone'), logo: val('s-logo'), color: col, key })) return note.replaceChildren(h('div', { class: 'note bad' }, 'הדפדפן לא מאפשר לשמור. בטלו גלישה בסתר ונסו שוב.'));
-        manage();
+        pushed = true; pushSettings(); manage();
       } }, 'שמירה'), first ? null : h('button', { onclick: manage }, 'ביטול'))));
 }
 
+const dayOf = r => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(r || ''); return m ? `${+m[3]}.${+m[2]}.${m[1]}` : ''; };
 function preset() { const m = /^#new\??(.*)$/.exec(location.hash); return m ? Object.fromEntries(new URLSearchParams(m[1])) : {}; }
 function manage() {
-  const s = store.get('settings', null); if (!s || (!s.key && !BUILT_IN_KEY)) return settings(true);
-  theme(s.color); document.title = 'מסירת קבצים'; const p = preset(), out = h('div', { 'aria-live': 'polite' }), hist = h('section', { class: 'card' });
+  const s = store.get('settings', null); if (!s || (!s.key && !BUILT_IN_KEY)) {
+    if (pulled) return settings(true);
+    pulled = true; app.replaceChildren(h('p', { class: 'mut' }, 'טוען…')); return pullSettings().then(manage);
+  }
+  if (!pushed) { pushed = true; pushSettings(); }
+  theme(s.color); document.title = 'מסירת קבצים'; const p = preset(), day = dayOf(p.ref), out = h('div', { 'aria-live': 'polite' }), hist = h('section', { class: 'card' });
   const make = h('button', { class: 'pri big' }, 'בדיקה ויצירת קישור');
   app.replaceChildren(h('div', { class: 'row', style: 'justify-content:space-between' }, h('h1', {}, 'מסירת קבצים'), h('button', { onclick: () => settings(false) }, 'הגדרות')),
-    h('section', { class: 'card' }, h('h2', {}, 'מסירה חדשה'),
+    h('section', { class: 'card' }, h('h2', {}, 'מסירה חדשה'), day ? h('p', { class: 'mut' }, 'קשורה ליום הצילום ' + day) : null,
       field('קישור לתיקייה ב-Drive', 'n-f', p.folder, 'https://drive.google.com/drive/folders/…', '', { dir: 'ltr' }),
       h('div', { class: 'two' }, field('פרויקט', 'n-t', p.project, 'זו הכותרת שהלקוח רואה'), field('לקוח', 'n-c', p.client, '', '(לא חובה)')),
       h('div', { class: 'row', style: 'margin-top:20px' }, make), out), hist);

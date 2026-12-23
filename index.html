@@ -557,6 +557,7 @@ main{gap:10px}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="fb-shim.js"></script>
+<script src="mesira/app.js" defer></script>
 <script src="act.js"></script>
 <style>
 #loginScreen{position:fixed;inset:0;z-index:9999;background:linear-gradient(160deg,#F7941D 0%,#EE5A3C 55%,#C8234E 100%);display:flex;align-items:center;justify-content:center;padding:24px;font-family:'Rubik','Assistant',system-ui,sans-serif;direction:rtl}
@@ -1364,6 +1365,7 @@ label[hidden]{display:none!important}
     <button type="button" class="btn" id="pdfBtn">סיכום PDF ללקוח</button>
     <button type="button" class="btn" id="muBtn" hidden>דרישה מרוכזת ללקוח</button>
     </div>
+    <div id="msrBox" hidden></div>
     <div class="actions sticky-act">
       <button type="submit" class="btn primary">שמירה</button>
       <button type="button" class="btn" id="cancelBtn">ביטול</button>
@@ -1819,6 +1821,7 @@ function openDay(k,switching,pre){
   $('placeList').innerHTML=uniq('place').filter(v=>!/^https?:/i.test(v)).map(v=>`<option value="${esc(v)}">`).join(''); updNav(); updCal();
   if(!switching){ $('scrim').classList.add('open'); guard(()=>_rawCloseSheet()); } else $('sheet').scrollTop=0;
   setTimeout(()=>$('fClient').focus(),50);
+  try{ window.Mesira&&window.Mesira.day(k,$('msrBox'),()=>({client:$('fClient').value.trim(),project:$('fProject').value.trim()}),{guard,unguard,saved:()=>!!days[k]}); }catch(_){}
 }
 function _rawCloseSheet(){ $('scrim').classList.remove('open'); editingKey=null; }
 function closeSheet(){ if(!$('scrim').classList.contains('open')) return; _rawCloseSheet(); unguard(); }
@@ -3987,6 +3990,7 @@ function backupNag(){if(!S.isOwner||S.canWrite===false||S.lastBackup===undefined
 const XL_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13l4 5M12 13l-4 5"/></svg>';
 function openMenu(){
   let h='<h3>תפריט</h3><div class="menu-list">';
+  if(window.Mesira&&window.Mesira.on())h+='<button class="menu-item" data-act="mesira"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11M7.5 9.5L12 14l4.5-4.5M4 20h16"/></svg><span>מסירת קבצים<small>קישור הורדה ללקוח, ומה כבר ירד</small></span></button>';
   h+='<button class="menu-item" data-act="msOpen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg><span>סיכום חודשי חכם<small>כמה משפטים על החודש שמוצג: חריגות, שינויים ומה נשאר</small></span></button>';
   if(S.canWrite!==false&&S.sample)h+='<button class="menu-item" data-act="impOpen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M12 13v5M9.5 15.5L12 18l2.5-2.5"/></svg><span>ייבוא פירוט כרטיס אשראי<small>PDF, אקסל או צילומי מסך. מוסיף רק מה שעוד לא רשום</small></span></button>';
   h+='<button class="menu-item" data-act="expBudget">'+XL_ICON+'<span>ייצוא הוצאות והכנסות לאקסל<small>כל התנועות, סיכום חודשי, לפי קטגוריה, תקציב וחשבונות</small></span></button>';
@@ -4510,6 +4514,7 @@ document.addEventListener('click',async e=>{
       try{await S.db.collection('accounts').doc(f.id).delete();closeSheet();toast('נמחק')}catch(err){f.error=writeErr(err);renderAccSheet()}break;
     case 'saveBudget':saveBudget();break;
     case 'menu':openMenu();break;
+    case 'mesira':closeSheet();setTimeout(()=>window.Mesira.open(),60);break;
     case 'newRec':S.form=newForm('expense');S.form.repeat=true;S.confirmDel=null;renderForm();break;
     case 'editRec':recSheet(el.dataset.id);break;
     case 'saveRec':saveRec();break;
