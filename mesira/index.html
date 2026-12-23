@@ -550,7 +550,7 @@ function manage() {
   const lock = h('input', { type: 'checkbox', id: 'n-lock', style: 'width:22px;min-height:22px;height:22px;margin:0;flex:none;accent-color:var(--ac)' }), codeI = h('input', { id: 'n-code', dir: 'ltr', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'הקוד', style: 'width:150px;margin:0;letter-spacing:.1em' }), codeB = h('div', { class: 'row', hidden: true }, codeI, h('span', { class: 'mut' }, 'אפשר לשנות. לפחות 6 תווים.'));
   lock.onchange = () => { codeB.hidden = !lock.checked; if (lock.checked && !codeI.value) codeI.value = newCode(); };
   const codeRow = h('div', { style: 'margin-top:12px;display:grid;gap:8px' }, h('label', { for: 'n-lock', style: 'margin:0;display:flex;gap:9px;align-items:center;min-height:32px' }, lock, 'הגנה בקוד'), codeB);
-  fold = p.ref || p.folder || p.client || p.project || window.__open ? null : () => { if (![...form.querySelectorAll('input')].some(i => i.value)) { form.hidden = true; plus.hidden = false; } fold = null; };
+  fold = p.ref || p.folder || p.client || p.project || window.__open ? null : () => { if (![...form.querySelectorAll('input')].some(i => i.type === 'checkbox' ? i.checked : i.value)) { form.hidden = true; plus.hidden = false; } fold = null; };
   form.append(h('h2', {}, 'מסירה חדשה'), day ? h('p', { class: 'mut' }, 'קשורה ליום הצילום ' + day) : '',
       field('קישור לתיקייה ב-Drive', 'n-f', p.folder, 'https://drive.google.com/drive/folders/…', '', { dir: 'ltr' }),
       h('div', { class: 'two' }, field('פרויקט', 'n-t', p.project, 'זו הכותרת שהלקוח רואה'), field('לקוח', 'n-c', p.client, '', '(לא חובה)')),
