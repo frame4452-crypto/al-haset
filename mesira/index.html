@@ -624,7 +624,11 @@ function row(it, u, now) {
   const hd = h('button', { class: 'hd', 'aria-expanded': String(!bd.hidden), onclick: () => { const o = bd.hidden; el.parentNode.querySelectorAll('.bd').forEach(x => { x.hidden = true; x.previousSibling.setAttribute('aria-expanded', 'false'); }); bd.hidden = !o; hd.setAttribute('aria-expanded', String(o)); } },
     h('span', { style: 'min-width:0' }, h('b', {}, it.project), h('small', {}, [it.client && it.client !== it.project ? it.client : '', dayOf(it.ref) ? 'צילום ' + dayOf(it.ref).replace(/\.\d{4}$/, '') : dm(it.created), count(it.files)].filter(Boolean).join(' · '))), sh);
   const el = h('div', { class: 'item', 'data-q': it.project + ' ' + (it.client || '') }, hd, bd);
-  if (!it.sid) { sh.textContent = 'ללא מעקב'; st.textContent = 'קישור ישן, בלי מעקב'; return el; }
+  if (!it.sid) { sh.textContent = 'ללא מעקב'; st.textContent = 'קישור ישן, בלי מעקב';
+    acts.append(h('button', { style: 'color:var(--bad)', onclick: () => {
+      if (!confirm(`להסיר את "${it.project}" מהרשימה? זה קישור ישן, ולכן הוא ימשיך לעבוד אצל הלקוח עד שתסגור את השיתוף ב-Drive.`)) return;
+      store.set('deliveries', store.get('deliveries', []).filter(x => x.id !== it.id || x.sid)); el.remove();
+    } }, 'הסרה מהרשימה')); return el; }
   if (!u) return el;
   let vis = [];
   const load = async () => {
@@ -643,16 +647,20 @@ function row(it, u, now) {
     more.replaceChildren(h('div', { class: 'note', style: 'background:var(--bg)' },
       vis.length ? h('ul', {}, vis.map(v => h('li', {}, `${v.dev === 'phone' ? 'טלפון' : 'מחשב'}: נפתח ${when(v.first)}, פעילות אחרונה ${when(v.last)}, ירדו ${v.n} מתוך ${v.total}`))) : h('p', {}, 'הקישור עוד לא נפתח.'),
       files ? h('details', { style: 'margin-top:10px', open: files.length <= 60 }, h('summary', {}, 'כל הקבצים'), files.map(f => h('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0;flex-wrap:nowrap' }, h('span', { class: 'nm' }, f.path.concat(f.name).join('/')), h('span', { class: 'st' + (got.has(f.id) ? ' done' : ''), style: 'white-space:nowrap' }, got.has(f.id) ? 'ירד ✓' : cl.has(f.id) ? 'הורדה התחילה' : 'לא ירד')))) : h('p', {}, 'רשימת הקבצים לא נטענה. ייתכן שהתיקייה כבר לא פתוחה.'),
-      h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { onclick: detail }, 'רענון'), h('button', { onclick: () => more.replaceChildren() }, 'סגירה'), h('button', { style: 'color:var(--bad)', onclick: async () => {
-        if (!confirm('לבטל את הקישור ולמחוק את המעקב שלו? הלקוח לא יוכל לפתוח אותו שוב. התיקייה ב-Drive לא תימחק.')) return;
-        try {
-          await fsq(':commit', { writes: vis.map(v => ({ delete: `${DOCS}/mesira/${it.sid}/visits/${v._id}` })).concat({ delete: `${DOCS}/mesira/${it.sid}` }) }, u);
-          store.set('deliveries', store.get('deliveries', []).filter(x => x.sid !== it.sid)); el.remove();
-          const c = store.get('settings', {}); if (c.hook) hook(c.hook, { t: c.tok, rows: [{ s: it.sid }] });
-        } catch (e) { alert('הביטול לא הצליח. נסה שוב.'); }
-      } }, 'ביטול הקישור'))));
+      h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { onclick: detail }, 'רענון'), h('button', { onclick: () => more.replaceChildren() }, 'סגירה'))));
   };
-  acts.append(h('button', { onclick: detail }, 'מה ירד?'));
+  acts.append(h('button', { onclick: detail }, 'מה ירד?'), h('button', { style: 'color:var(--bad)', onclick: async e => {
+    if (!confirm(`למחוק את המסירה "${it.project}"? הקישור יפסיק לעבוד אצל הלקוח. הקבצים ב-Drive לא יימחקו.`)) return;
+    e.target.disabled = true;
+    try {
+      vis = await visits(it, u);
+      // מסירה שירדה במלואה: ה-V ביומן נשאר גם אחרי המחיקה
+      if (it.ref && code(vis) === 'd') await fsq(`/data/users/${u.uid}/mesira?updateMask.fieldPaths=` + encodeURIComponent('keep.`' + it.ref + '`'), { fields: { keep: { mapValue: { fields: { [it.ref]: S_('1') } } } } }, u, 'PATCH');
+      await fsq(':commit', { writes: vis.map(v => ({ delete: `${DOCS}/mesira/${it.sid}/visits/${v._id}` })).concat({ delete: `${DOCS}/mesira/${it.sid}` }) }, u);
+      store.set('deliveries', store.get('deliveries', []).filter(x => x.sid !== it.sid)); el.remove();
+      const c = store.get('settings', {}); if (c.hook) hook(c.hook, { t: c.tok, rows: [{ s: it.sid }] });
+    } catch (x) { console.error(x); e.target.disabled = false; alert('המחיקה לא הצליחה. נסה שוב.'); }
+  } }, 'מחיקה'));
   if (cur && !it.ref) acts.append(h('button', { onclick: async e => {
     e.target.disabled = true;
     try { await fsq(`/data/users/${u.uid}/mesira?updateMask.fieldPaths=` + encodeURIComponent('links.`' + it.sid + '`'), { fields: { links: { mapValue: { fields: { [it.sid]: S_(cur) } } } } }, u, 'PATCH'); history_(el.closest('section'), cur); }

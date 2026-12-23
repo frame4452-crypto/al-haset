@@ -23,7 +23,7 @@
       return { sid: d.id, project: o.t || '', client: o.c || '', files: j.files || 0, created: time(x.created), day: d.id in links ? links[d.id] : (j.ref || '') };
     }).sort(function (a, b) { return b.created - a.created; });
     if (list.length || me.settings) { try { localStorage.setItem('mesira.on', '1'); } catch (e) {} }
-    cache = { list: list, mine: mine, fs: fs, done: me.done || {} }; at = Date.now(); return cache;
+    cache = { list: list, mine: mine, fs: fs, done: me.done || {}, keep: me.keep || {} }; at = Date.now(); return cache;
   }
   function when(d) { return d.toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }); }
   async function status(c, it) {
@@ -49,6 +49,7 @@
   function mark(c) {
     var all = {}, out = {};
     c.list.forEach(function (x) { if (x.day) { var d = x.day.slice(0, 10); all[d] = (d in all ? all[d] : true) && !!c.done[x.sid]; } });
+    Object.keys(c.keep).forEach(function (k) { var d = k.slice(0, 10); if (!(d in all)) all[d] = true; });   // מסירה שירדה ונמחקה
     Object.keys(all).sort().forEach(function (d) { if (all[d]) out[d] = 1; });
     var a = JSON.stringify(out); if (a === JSON.stringify(gotDays)) return;
     gotDays = out; try { localStorage.setItem('mesira.got', a); } catch (e) {}
@@ -76,7 +77,7 @@
     var fr = el('iframe', 'flex:1;width:100%;border:0'); fr.title = 'מסירת קבצים'; fr.allow = 'clipboard-write; web-share; screen-wake-lock';
     fr.src = 'mesira/' + (q.toString() ? '#new?' + q : '');
     var pop = null;
-    function remove() { if (!overlay) return; overlay.remove(); overlay = null; if (pop) removeEventListener('popstate', pop); if (current) current(true); }
+    function remove() { if (!overlay) return; overlay.remove(); overlay = null; if (pop) removeEventListener('popstate', pop); if (current) current(true); check(); }
     if (g) { g.guard(remove); back.onclick = function () { remove(); g.unguard(); }; }
     else { history.pushState({ msr: 1 }, ''); pop = remove; addEventListener('popstate', pop); back.onclick = function () { history.back(); }; }
     overlay.append(back, fr); document.body.append(overlay); back.focus();
