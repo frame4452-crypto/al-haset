@@ -5,5 +5,34 @@ service cloud.firestore {
     match /data/users/{uid}/{rest=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
+
+    // דף המסירה: מי שיש לו קישור רואה רק אותו. רק מי שיצר אותו רואה את המעקב.
+    match /mesira/{id} {
+      allow get: if true;
+      allow list, delete: if request.auth != null && resource.data.owner == request.auth.uid;
+      allow create: if request.auth != null
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.keys().hasOnly(['owner', 'created', 'data'])
+        && request.resource.data.data is string
+        && request.resource.data.data.size() < 5000;
+
+      match /visits/{v} {
+        allow read, delete: if request.auth != null
+          && get(/databases/$(database)/documents/mesira/$(id)).data.owner == request.auth.uid;
+        allow create: if exists(/databases/$(database)/documents/mesira/$(id))
+          && okVisit(request.resource.data) && request.resource.data.first == request.time;
+        allow update: if okVisit(request.resource.data)
+          && request.resource.data.first == resource.data.first;
+      }
+    }
+    function okVisit(d) {
+      return d.keys().hasOnly(['dev', 'state', 'total', 'n', 'got', 'clicks', 'first', 'last'])
+        && d.last == request.time
+        && d.dev in ['phone', 'computer']
+        && d.state in ['open', 'loading', 'paused', 'problem', 'done']
+        && d.total is int && d.n is int
+        && d.got is list && d.got.size() <= 5000
+        && d.clicks is list && d.clicks.size() <= 500;
+    }
   }
 }

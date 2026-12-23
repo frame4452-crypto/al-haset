@@ -105,6 +105,60 @@ function theme(c) {
 }
 async function copy(t, b) { const o = b.textContent; try { await navigator.clipboard.writeText(t); b.textContent = 'הועתק ✓'; } catch (e) { prompt('העתיקו מכאן:', t); } setTimeout(() => b.textContent = o, 1800); }
 
+/* ---------- מעקב (Firebase של "על הסט") ----------
+   mesira/{id}: פרטי הקישור. mesira/{id}/visits/{v}: מה קרה אצל הלקוח. הכללים ב-firestore.rules. */
+const FB = { apiKey: 'AIzaSyCxE53eaF3yluElTZbQR4R7_yookALKDZc', authDomain: 'al-haset.firebaseapp.com', projectId: 'al-haset', appId: '1:310857119045:web:c955cec474adeb14f1fa2c' };
+const DOCS = `projects/${FB.projectId}/databases/(default)/documents`;
+const FS = ((LOCAL && new URLSearchParams(location.search).get('fs')) || 'https://firestore.googleapis.com/v1') + '/' + DOCS;
+const rid = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'[b % 57]).join('');
+const S_ = v => ({ stringValue: String(v) }), N_ = v => ({ integerValue: String(Math.round(v)) }), A_ = v => ({ arrayValue: { values: v.map(S_) } });
+const un = v => v == null ? null : 'integerValue' in v ? +v.integerValue : 'arrayValue' in v ? (v.arrayValue.values || []).map(un) : v.stringValue ?? v.timestampValue ?? null;
+const undoc = d => Object.assign({ _id: d.name.split('/').pop() }, Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, un(v)])));
+async function fsq(path, body, user, method) {
+  const r = await fetch(FS + path + (path.includes('?') ? '&' : '?') + 'key=' + FB.apiKey, { method: method || (body ? 'POST' : 'GET'), body: body ? JSON.stringify(body) : undefined, headers: user ? { Authorization: 'Bearer ' + await user.getIdToken() } : {} });
+  if (!r.ok) { const e = new Error('fs ' + r.status); e.status = r.status; throw e; }
+  return r.json();
+}
+let authP;
+function auth() {
+  return authP || (authP = (async () => {
+    if (LOCAL && window.__user) return { user: window.__user };
+    for (const f of ['app', 'auth']) await new Promise((ok, no) => document.head.append(h('script', { src: `https://www.gstatic.com/firebasejs/10.14.1/firebase-${f}-compat.js`, onload: ok, onerror: no })));
+    firebase.initializeApp(FB); const a = firebase.auth(), st = { api: a, user: null };
+    await new Promise(ok => a.onAuthStateChanged(u => { st.user = u; ok(); })); return st;
+  })().catch(e => { console.error(e); authP = null; return { user: null }; }));
+}
+
+/* הצד של הלקוח: מסמך אחד לכל דפדפן, מתעדכן לכל היותר פעם בדקה */
+function tracker(id, total) {
+  if (!id || store.get('deliveries', []).some(x => x.sid === id)) return null;
+  const k = 'visit.' + id, m = store.get(k, null) || { v: rid(20), got: [], clicks: [] };
+  let st = 'open', busy = false, again = false, last = 0, timer = null, off = false;
+  const phone = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+  async function send() {
+    clearTimeout(timer); timer = null; if (off) return; if (busy) { again = true; return; } busy = true; last = Date.now();
+    const f = { dev: S_(phone ? 'phone' : 'computer'), state: S_(st), total: N_(total), n: N_(m.got.length), got: A_(m.got.slice(0, 5000)), clicks: A_(m.clicks.slice(0, 500)) };
+    const now = p => ({ fieldPath: p, setToServerValue: 'REQUEST_TIME' });
+    try {
+      await fsq(':commit', { writes: [{ update: { name: `${DOCS}/mesira/${id}/visits/${m.v}`, fields: f }, updateMask: { fieldPaths: Object.keys(f) }, updateTransforms: m.made ? [now('last')] : [now('first'), now('last')], currentDocument: { exists: !!m.made } }] });
+      m.made = true;
+    } catch (e) {
+      if (m.made && e.status === 404) { m.made = false; m.v = rid(20); again = true; }
+      else if (e.status === 409) { m.made = true; again = true; }
+      else if (e.status === 403 || e.status === 400) off = true;
+      else timer = setTimeout(send, 60000);
+    }
+    store.set(k, m); busy = false; if (again) { again = false; send(); }
+  }
+  const soon = () => { if (!timer) timer = setTimeout(send, Math.max(1500, 60000 - (Date.now() - last))); };
+  const add = (a, x) => { if (!a.includes(x)) { a.push(x); store.set(k, m); return true; } };
+  send();
+  return {
+    state(x) { if (x !== st) { st = x; send(); } }, got(fid) { if (add(m.got, fid)) soon(); },
+    click(fid) { if (add(m.clicks, fid)) { clearTimeout(timer); timer = setTimeout(send, 1500); } }
+  };
+}
+
 /* ---------- קריאת התיקייה מ-Drive ---------- */
 // קבצי מערכת של מק ו-Windows, בלי תוכן של המשתמש
 const JUNK = /^(\._.*|\.DS_Store|\.metadata_never_index|\.localized|\.apdisk|Thumbs\.db|desktop\.ini)$/i;
@@ -211,7 +265,7 @@ const FERR = {
 };
 const idb = (mode, fn) => new Promise(ok => { try { const r = indexedDB.open('mesira-dirs', 1); r.onupgradeneeded = () => r.result.createObjectStore('d'); r.onerror = () => ok(null); r.onsuccess = () => { const q = fn(r.result.transaction('d', mode).objectStore('d')); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }; } catch (e) { ok(null); } });
 
-async function client(o) {
+async function client(o, sid) {
   const key = o.k || BUILT_IN_KEY; theme(o.a); document.title = (o.t || 'קבצים') + (o.s ? ' · ' + o.s : '');
   const lead = h('p', { class: 'mut' }, 'קורא את רשימת הקבצים…');
   const hero = h('section', { class: 'hero' }, h('h1', {}, o.t || 'הקבצים שלכם מוכנים'), lead);
@@ -220,10 +274,11 @@ async function client(o) {
   try { d = await scan(o.f, o.r, key, n => lead.textContent = `קורא את רשימת הקבצים… ${n.toLocaleString('he')}`); }
   catch (e) {
     lead.remove(); console.error(e);
-    hero.append(h('div', { class: 'note bad', role: 'alert' }, e.code === 'net' ? ERR.net : `לא הצלחנו לפתוח את הקבצים. פנו ${o.s ? 'אל ' + o.s : 'למי ששלח את הקישור'}.`), h('div', { class: 'row' }, h('button', { class: 'pri', onclick: () => client(o) }, 'ניסיון נוסף')));
+    hero.append(h('div', { class: 'note bad', role: 'alert' }, e.code === 'net' ? ERR.net : `לא הצלחנו לפתוח את הקבצים. פנו ${o.s ? 'אל ' + o.s : 'למי ששלח את הקישור'}.`), h('div', { class: 'row' }, h('button', { class: 'pri', onclick: () => client(o, sid) }, 'ניסיון נוסף')));
     return;
   }
   lead.textContent = `${o.c ? 'עבור ' + o.c + ' · ' : ''}${count(d.files.length)} · ${size(d.bytes)}`;
+  const tr = tracker(sid, d.files.length);
   const full = 'showDirectoryPicker' in window && !/Android|iPhone|iPad/i.test(navigator.userAgent);
   const go = h('button', { class: 'pri big' }, 'הורדת הכול למחשב');
   const pauseB = h('button', { hidden: true }, 'השהיה');
@@ -256,11 +311,12 @@ async function client(o) {
       const th = h(canView(f) ? 'button' : 'div', { class: 'th', ...(canView(f) ? { onclick: () => view(f), 'aria-label': 'צפייה: ' + f.name } : {}) }, ext);
       if (f.thumb && /^https:\/\/[\w.-]+\.(googleusercontent|google)\.com\//.test(f.thumb)) { const im = h('img', { loading: 'lazy', alt: '', referrerpolicy: 'no-referrer' }); im.onerror = () => im.remove(); im.src = f.thumb; th.append(im); }
       st[f.i] = h('div', { class: 'st' }, size(f.size));
-      det.append(h('div', { class: 'f' }, th, h('div', { style: 'min-width:0' }, h('div', { class: 'nm' }, f.name), st[f.i]), h('a', { class: 'btn dl', href: direct(f), rel: 'noopener', 'aria-label': 'הורדת ' + f.name }, 'הורדה')));
+      det.append(h('div', { class: 'f' }, th, h('div', { style: 'min-width:0' }, h('div', { class: 'nm' }, f.name), st[f.i]), h('a', { class: 'btn dl', onclick: () => tr && tr.click(f.id), href: direct(f), rel: 'noopener', 'aria-label': 'הורדת ' + f.name }, 'הורדה')));
     }
     list.append(det);
   }
   if (d.files.length) app.append(list);
+  if (sid) app.append(h('p', { class: 'mut sm', style: 'margin-top:16px' }, tr ? `${o.s || 'השולח'} רואה מתי הדף נפתח ואילו קבצים ירדו.` : 'זו תצוגה שלך, והיא לא נספרת במעקב.'));
   if (!full || !d.files.length) return;
 
   /* הורדה מלאה */
@@ -306,6 +362,7 @@ async function client(o) {
           if (x.state === 'loading' && S[x.i].state === 'loading') loaded += Math.max(0, x.got - S[x.i].got);
           S[x.i] = x; const f = d.files[x.i], el = st[x.i]; el.className = 'st ' + x.state;
           el.textContent = x.state === 'error' ? FERR[x.err] || FERR.http : (x.state === 'loading' || x.state === 'checking') && f.size ? `${T[x.state]} ${Math.floor(x.got / f.size * 100)}% · ${size(f.size)}` : x.state === 'done' && !f.md5 ? `הגיע · ${size(f.size)}` : `${T[x.state]} · ${size(f.size)}`;
+          if (tr && x.state === 'done') tr.got(f.id);
           if (x.savedAs) el.textContent += ` · נשמר בשם ${x.savedAs}, כי כבר היה קובץ אחר באותו שם`;
         }
         paint();
@@ -313,11 +370,11 @@ async function client(o) {
     };
     worker.onerror = () => finish('crash');
     worker.postMessage({ type: 'start', root, folder: o.f, key, api: API, files: d.files.map(f => ({ i: f.i, id: f.id, rk: f.rk, name: f.name, path: f.path, size: f.size, md5: f.md5 })), checkpoint: LOCAL && window.__cp });
-    pauseB.onclick = () => { paused = !paused; worker.postMessage({ type: paused ? 'pause' : 'resume' }); pauseB.textContent = paused ? 'המשך' : 'השהיה'; marks = []; paint(); };
-    paint();
+    pauseB.onclick = () => { paused = !paused; worker.postMessage({ type: paused ? 'pause' : 'resume' }); pauseB.textContent = paused ? 'המשך' : 'השהיה'; marks = []; paint(); if (tr) tr.state(paused ? 'paused' : 'loading'); };
+    paint(); if (tr) tr.state('loading');
     function finish(fatal) {
       worker.terminate(); busy = false; pauseB.hidden = true; go.disabled = false; if (lock) lock.release().catch(() => {});
-      const done = S.filter(x => x.state === 'done').length, bad = S.length - done; paint();
+      const done = S.filter(x => x.state === 'done').length, bad = S.length - done; paint(); if (tr) tr.state(bad ? 'problem' : 'done');
       if (!bad) {
         go.textContent = 'בדיקת קבצים חדשים'; go.onclick = () => location.reload();
         num.textContent = 'הכול הגיע ✓'; const noHash = d.files.filter(f => !f.md5).length;
@@ -378,16 +435,22 @@ function manage() {
       const d = await scan(f.id, f.rk, key, n => say(`בודק את התיקייה… ${n.toLocaleString('he')}`));
       const phone = (s.phone || '').replace(/\D/g, '').replace(/^0/, '972'), logo = s.logo && parseDrive(s.logo);
       const o = { f: f.id, r: f.rk, t, c: c || undefined, s: s.name, a: s.color, p: phone || undefined, l: logo ? logo.id : undefined, k: BUILT_IN_KEY ? undefined : key };
-      const link = location.href.split('#')[0] + '#d=' + enc(o);
+      const base = location.href.split('#')[0], u = (await auth()).user; let link = base + '#d=' + enc(o), sid = null;
+      if (u) try {
+        const id = rid(16);
+        await fsq('/mesira?documentId=' + id, { fields: { owner: S_(u.uid), created: { timestampValue: new Date().toISOString() }, data: S_(JSON.stringify({ o, files: d.files.length, bytes: d.bytes, ref: p.ref || null })) } }, u);
+        sid = id; link = base + '#s=' + id;
+      } catch (e) { console.error(e); }
       const warn = [];
+      if (!sid) warn.push(u ? 'המעקב עוד לא מופעל, ולכן זה קישור ארוך בלי מעקב.' : 'לא נכנסת עם Google, ולכן זה קישור ארוך בלי מעקב.');
       if (!d.files.length) warn.push('אין בתיקייה קבצים להורדה.');
       if (d.blocked.length) warn.push(`${count(d.blocked.length)} חסומים להורדה בהגדרות השיתוף: ${d.blocked.slice(0, 5).join(', ')}`);
       if (d.broken.length) warn.push(`קיצורי דרך לקבצים שלא פתוחים ללקוח: ${d.broken.slice(0, 5).join(', ')}`);
       if (d.junk) warn.push(`קבצי מערכת נסתרים של המחשב שהלקוח לא יקבל (אין בהם תוכן שלך): ${d.junk}`);
       if (d.docs.length) warn.push(`מסמכי Google (Docs, Sheets) ייפתחו בקישור ולא יירדו עם השאר: ${d.docs.length}`);
       if (d.renamed.length) warn.push('שמות שישתנו כי הם כפולים או לא חוקיים ב-Windows: ' + d.renamed.slice(0, 5).map(r => `\u2068${r.from}\u2069 ← \u2068${r.to}\u2069`).join(', ') + (d.renamed.length > 5 ? ` ועוד ${d.renamed.length - 5}` : ''));
-      const it = { id: Date.now().toString(36), ref: p.ref || null, folder: f.id, project: t, client: c, link, files: d.files.length, bytes: d.bytes, created: new Date().toISOString() };
-      store.set('deliveries', [it, ...store.get('deliveries', []).filter(x => !(x.folder === f.id && x.project === t))].slice(0, 300));
+      const it = { id: Date.now().toString(36), sid, ref: p.ref || null, folder: f.id, project: t, client: c, link, files: d.files.length, bytes: d.bytes, created: new Date().toISOString() };
+      store.set('deliveries', [it, ...store.get('deliveries', []).filter(x => sid ? x.sid !== sid : !(!x.sid && x.folder === f.id && x.project === t))].slice(0, 300));
       out.replaceChildren(h('div', { class: 'note ok' }, h('b', {}, `הקישור מוכן · ${count(d.files.length)} · ${size(d.bytes)}`), actions(it)), warn.length ? h('div', { class: 'note' }, h('b', {}, 'כדאי לבדוק לפני השליחה:'), h('ul', {}, warn.map(w => h('li', {}, w)))) : '');
       history_(hist);
     } catch (e) { console.error(e); say(ERR[e.code] || ERR.http, 'bad'); }
@@ -398,16 +461,74 @@ function actions(it) {
   const txt = `${it.client ? 'שלום ' + it.client + ', ' : ''}הקבצים של "${it.project}" מוכנים.\nכדאי לפתוח במחשב, ב-Chrome או Edge:\n${it.link}`;
   return h('div', { class: 'row', style: 'margin-top:10px' }, h('a', { class: 'btn pri', target: '_blank', rel: 'noopener', href: 'https://wa.me/?text=' + encodeURIComponent(txt) }, 'שליחה בוואטסאפ'), h('button', { onclick: e => copy(it.link, e.target) }, 'העתקת הקישור'), h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: it.link }, 'כך הלקוח רואה'));
 }
-function history_(box) {
-  const l = store.get('deliveries', []);
-  box.replaceChildren(h('h2', {}, 'מסירות קודמות'), l.length ? h('div', {}, l.slice(0, 50).map(it => h('div', { class: 'item' }, h('b', {}, it.project), h('p', { class: 'mut sm' }, [it.client, count(it.files), size(it.bytes), new Date(it.created).toLocaleDateString('he-IL')].filter(Boolean).join(' · ')), actions(it)))) : h('p', { class: 'mut' }, 'כאן יופיעו הקישורים שתיצור.'));
+const when = t => new Date(t).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+async function history_(box) {
+  const local = store.get('deliveries', []), body = h('div');
+  box.replaceChildren(h('h2', {}, 'מסירות קודמות'), body);
+  const draw = (l, u) => body.replaceChildren(l.length ? h('div', {}, l.slice(0, 50).map((it, i) => row(it, u, i < 15))) : h('p', { class: 'mut' }, 'כאן יופיעו הקישורים שתיצור.'));
+  draw(local, null);
+  const a = await auth(), u = a.user;
+  if (!u) {
+    if (a.api) body.prepend(h('div', { class: 'note' }, h('p', {}, 'כדי לראות מתי הלקוח פתח ומה ירד, היכנס עם אותו חשבון Google של "על הסט".'), h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'pri', onclick: async e => {
+      try { const g = new firebase.auth.GoogleAuthProvider(); g.setCustomParameters({ prompt: 'select_account' }); await a.api.signInWithPopup(g); history_(box); } catch (x) { if (!/closed-by-user|cancelled/.test(x.code || '')) e.target.after(h('span', { class: 'mut' }, 'הכניסה לא הצליחה. נסה שוב.')); }
+    } }, 'כניסה עם Google'))));
+    return;
+  }
+  try {
+    const q = await fsq(':runQuery', { structuredQuery: { from: [{ collectionId: 'mesira' }], where: { fieldFilter: { field: { fieldPath: 'owner' }, op: 'EQUAL', value: S_(u.uid) } }, limit: 500 } }, u);
+    const base = location.href.split('#')[0];
+    const cloud = q.filter(x => x.document).map(x => { const d = undoc(x.document), j = JSON.parse(d.data); return { sid: d._id, folder: j.o.f, project: j.o.t, client: j.o.c, key: j.o.k, rk: j.o.r, files: j.files, bytes: j.bytes, ref: j.ref, created: d.created, link: base + '#s=' + d._id }; });
+    const all = cloud.concat(local.filter(x => !x.sid)).sort((x, y) => new Date(y.created) - new Date(x.created));
+    store.set('deliveries', all.slice(0, 300)); draw(all, u);
+  } catch (e) { console.error(e); if (e.status !== 403) body.prepend(h('p', { class: 'mut' }, 'המעקב לא נטען כרגע.')); }
+}
+function row(it, u, now) {
+  const st = h('p', { class: 'st', style: 'font-size:16px' }), more = h('div'), acts = actions(it), el = h('div', { class: 'item' }, h('b', {}, it.project), h('p', { class: 'mut sm' }, [it.client, count(it.files), size(it.bytes), new Date(it.created).toLocaleDateString('he-IL')].filter(Boolean).join(' · ')), st, acts, more);
+  if (!it.sid) { st.textContent = 'קישור ישן, בלי מעקב'; return el; }
+  if (!u) return el;
+  let vis = [];
+  const load = async () => {
+    st.textContent = 'בודק…'; st.className = 'st';
+    try { vis = ((await fsq(`/mesira/${it.sid}/visits?pageSize=100`, null, u)).documents || []).map(undoc); } catch (e) { st.textContent = 'המצב לא נטען'; return; }
+    vis.sort((a, b) => new Date(b.last) - new Date(a.last));
+    const full = vis.find(v => v.state === 'done'), live = vis.find(v => v.state === 'loading' && Date.now() - new Date(v.last) < 180000), best = vis.slice().sort((a, b) => b.n - a.n)[0], open = vis.length && vis.map(v => v.first).sort()[0], cl = new Set(vis.flatMap(v => v.clicks || [])).size;
+    st.textContent = full ? `ירד במלואו ונבדק ✓ · ${when(full.last)}` : live ? `יורד עכשיו: ${live.n} מתוך ${count(live.total)}` : best && best.n ? `ירדו ${best.n} מתוך ${count(best.total)} · ${best.state === 'paused' ? 'הלקוח השהה' : 'נעצר'} ב-${when(best.last)}` : cl ? `נפתח · התחיל להוריד ${count(cl)} בנפרד` : open ? `נפתח ב-${when(open)}, עוד לא ירד` : 'עוד לא נפתח';
+    st.className = 'st' + (full ? ' done' : '');
+  };
+  const detail = async () => {
+    await load(); more.replaceChildren(h('p', { class: 'mut' }, 'טוען…'));
+    const got = new Set(vis.flatMap(v => v.got || [])), cl = new Set(vis.flatMap(v => v.clicks || [])); let files = null;
+    try { files = (await scan(it.folder, it.rk, BUILT_IN_KEY || it.key || (store.get('settings', {}).key))).files; } catch (e) {}
+    more.replaceChildren(h('div', { class: 'note', style: 'background:var(--bg)' },
+      vis.length ? h('ul', {}, vis.map(v => h('li', {}, `${v.dev === 'phone' ? 'טלפון' : 'מחשב'}: נפתח ${when(v.first)}, פעילות אחרונה ${when(v.last)}, ירדו ${v.n} מתוך ${v.total}`))) : h('p', {}, 'הקישור עוד לא נפתח.'),
+      files ? h('details', { style: 'margin-top:10px', open: files.length <= 60 }, h('summary', {}, 'כל הקבצים'), files.map(f => h('div', { class: 'row', style: 'justify-content:space-between;padding:4px 0;flex-wrap:nowrap' }, h('span', { class: 'nm' }, f.path.concat(f.name).join('/')), h('span', { class: 'st' + (got.has(f.id) ? ' done' : ''), style: 'white-space:nowrap' }, got.has(f.id) ? 'ירד ✓' : cl.has(f.id) ? 'הורדה התחילה' : 'לא ירד')))) : h('p', {}, 'רשימת הקבצים לא נטענה. ייתכן שהתיקייה כבר לא פתוחה.'),
+      h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { onclick: detail }, 'רענון'), h('button', { onclick: () => more.replaceChildren() }, 'סגירה'), h('button', { style: 'color:var(--bad)', onclick: async () => {
+        if (!confirm('לבטל את הקישור ולמחוק את המעקב שלו? הלקוח לא יוכל לפתוח אותו שוב. התיקייה ב-Drive לא תימחק.')) return;
+        try {
+          await fsq(':commit', { writes: vis.map(v => ({ delete: `${DOCS}/mesira/${it.sid}/visits/${v._id}` })).concat({ delete: `${DOCS}/mesira/${it.sid}` }) }, u);
+          store.set('deliveries', store.get('deliveries', []).filter(x => x.sid !== it.sid)); el.remove();
+        } catch (e) { alert('הביטול לא הצליח. נסה שוב.'); }
+      } }, 'ביטול הקישור'))));
+  };
+  acts.append(h('button', { onclick: detail }, 'מה ירד?'));
+  if (now) load(); else st.textContent = '';
+  return el;
 }
 
 /* ---------- ניתוב ---------- */
+const okLink = o => { if (!o || !/^[\w-]{15,}$/.test(o.f)) throw 0; if (o.p && !/^\d+$/.test(o.p)) o.p = ''; return o; };
+async function short(id) {
+  try { client(okLink(JSON.parse(undoc(await fsq('/mesira/' + id)).data).o), id); }
+  catch (e) {
+    const gone = e.status === 404;
+    app.replaceChildren(h('h1', {}, gone ? 'הקישור כבר לא פעיל' : 'לא הצלחנו לפתוח את הקישור'), h('p', { class: 'mut' }, gone ? 'בקשו קישור חדש ממי ששלח אותו.' : 'בדקו את החיבור לאינטרנט ונסו שוב.'), gone ? '' : h('div', { class: 'row', style: 'margin-top:16px' }, h('button', { class: 'pri', onclick: () => location.reload() }, 'ניסיון נוסף')));
+  }
+}
 function route() {
+  const sh = /^#s=([\w-]{12,40})$/.exec(location.hash); if (sh) return short(sh[1]);
   const m = /^#d=([\w-]+)$/.exec(location.hash);
   if (!m) return manage();
-  let o; try { o = dec(m[1]); if (!/^[\w-]{15,}$/.test(o.f)) throw 0; if (o.p && !/^\d+$/.test(o.p)) o.p = ''; } catch (e) { app.replaceChildren(h('h1', {}, 'הקישור לא שלם'), h('p', { class: 'mut' }, 'ייתכן שנחתך בהעתקה. בקשו שישלחו אותו שוב.')); return; }
+  let o; try { o = okLink(dec(m[1])); } catch (e) { app.replaceChildren(h('h1', {}, 'הקישור לא שלם'), h('p', { class: 'mut' }, 'ייתכן שנחתך בהעתקה. בקשו שישלחו אותו שוב.')); return; }
   client(o);
 }
 addEventListener('hashchange', () => location.reload());
