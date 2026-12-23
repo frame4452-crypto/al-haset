@@ -23,7 +23,7 @@
       return { sid: d.id, project: o.t || '', client: o.c || '', files: j.files || 0, created: time(x.created), day: d.id in links ? links[d.id] : (j.ref || '') };
     }).sort(function (a, b) { return b.created - a.created; });
     if (list.length || me.settings) { try { localStorage.setItem('mesira.on', '1'); } catch (e) {} }
-    cache = { list: list, mine: mine, fs: fs }; at = Date.now(); return cache;
+    cache = { list: list, mine: mine, fs: fs, done: me.done || {} }; at = Date.now(); return cache;
   }
   function when(d) { return d.toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }); }
   async function status(c, it) {
@@ -31,13 +31,37 @@
     if (!v.length) return { t: 'עוד לא נפתח' };
     v.sort(function (a, b) { return b.last - a.last; });
     var full = v.find(function (x) { return x.state === 'done'; });
-    if (full) return { t: 'ירד במלואו ונבדק ✓ · ' + when(full.last), ok: true };
+    if (full) { markDone(c, it); return { t: 'ירד במלואו ונבדק ✓ · ' + when(full.last), ok: true }; }
     var live = v.find(function (x) { return x.state === 'loading' && Date.now() - x.last < 180000; });
     if (live) return { t: 'יורד עכשיו: ' + live.n + ' מתוך ' + live.total };
     var best = v.slice().sort(function (a, b) { return b.n - a.n; })[0];
     if (best.n) return { t: 'ירדו ' + best.n + ' מתוך ' + best.total + ' · ' + (best.state === 'paused' ? 'הלקוח השהה' : 'נעצר') + ' ב-' + when(best.last) };
     if (v.some(function (x) { return (x.clicks || []).length; })) return { t: 'נפתח · התחיל להוריד קבצים בנפרד' };
     return { t: 'נפתח ב-' + when(new Date(Math.min.apply(null, v.map(function (x) { return +x.first; })))) + ', עוד לא ירד' };
+  }
+  // V ירוק ביומן: ימים שכל המסירות שלהם ירדו במלואן. מה שכבר סומן נשמר בחשבון ולא נבדק שוב.
+  var gotDays = {}; try { gotDays = JSON.parse(ls('mesira.got')) || {}; } catch (e) {}
+  function got(date) { return !!gotDays[date]; }
+  function markDone(c, it) {
+    if (c.done[it.sid]) return; c.done[it.sid] = 1; var o = {}; o[it.sid] = 1;
+    c.mine.set({ done: o }, { merge: true }).catch(function (e) { console.warn('mesira', e); }); mark(c);
+  }
+  function mark(c) {
+    var all = {}, out = {};
+    c.list.forEach(function (x) { if (x.day) { var d = x.day.slice(0, 10); all[d] = (d in all ? all[d] : true) && !!c.done[x.sid]; } });
+    Object.keys(all).sort().forEach(function (d) { if (all[d]) out[d] = 1; });
+    var a = JSON.stringify(out); if (a === JSON.stringify(gotDays)) return;
+    gotDays = out; try { localStorage.setItem('mesira.got', a); } catch (e) {}
+    dispatchEvent(new Event('mesira-got'));
+  }
+  var checking = false;
+  async function check() {
+    if (checking || document.visibilityState !== 'visible') return; checking = true;
+    try {
+      var c = await load(true);
+      if (c) { mark(c); await Promise.all(c.list.filter(function (x) { return x.day && !c.done[x.sid]; }).slice(0, 30).map(function (x) { return status(c, x).catch(function () {}); })); }
+    } catch (e) { console.warn('mesira', e); }
+    checking = false;
   }
   function el(tag, css, text) { var e = document.createElement(tag); if (css) e.style.cssText = css; if (text != null) e.textContent = text; return e; }
 
@@ -97,10 +121,13 @@
       var msg = el('span', 'font-size:13px;color:var(--danger)'); msg.setAttribute('role', 'status'); card.append(msg); box.replaceChildren(card);
     }
     function link(c, it, k) {
-      it.day = k; var o = {}; o[it.sid] = k;
+      it.day = k; mark(c); var o = {}; o[it.sid] = k;
       c.mine.set({ links: o }, { merge: true }).catch(function (e) { console.warn('mesira', e); at = 0; draw(true); }); paint(c);
     }
     current = draw; draw();
   }
-  window.Mesira = { on: on, open: open, day: day };
+  window.Mesira = { on: on, open: open, day: day, got: got };
+  setTimeout(check, 1500);
+  document.addEventListener('visibilitychange', function () { if (on() && Date.now() - at > 60000) check(); });
+  setInterval(function () { if (on()) check(); }, 300000);
 })();

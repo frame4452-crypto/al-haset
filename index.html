@@ -692,6 +692,8 @@ header{display:flex;flex-direction:column;gap:10px}
 .cell .tk{margin-top:auto;border-radius:5px;padding:2px 3px;font-size:11px;font-weight:700;text-align:center;background:var(--accent-soft);color:var(--accent)}
 .cell .tk.done{background:var(--paid-soft);color:var(--paid)}
 .cell .tk.late{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--danger)}
+.cell:has(.got) .other{flex-basis:100%}
+.cell .got{position:absolute;top:5px;left:5px;width:15px;height:15px;border-radius:50%;background:#15803D;color:#fff;font-size:10px;font-weight:700;line-height:15px;text-align:center;box-shadow:0 0 0 1.5px var(--surface)}
 .cell .tdot{position:absolute;top:5px;left:50%;width:6px;height:6px;border-radius:50%;background:var(--accent);transform:translateX(-50%)}
 .tlist{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .titem{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
@@ -1759,10 +1761,12 @@ function render(){
     const amtCls = !multi ? (e?ps(e):'') : sts.includes('noinv')?'noinv' : (sts.includes('pend')||sts.includes('part'))?'pend' : 'paid';
     
     const cls=['cell', w===6?'sat':'', hol?'holiday':'', k===tKey?'today':''].join(' ');
-    const aria=`${WD[w]} ${hebLabel(h)}, ${gregLabel(dt)}${hol?', '+hol:''}${label?', '+label:''}`;
+    const got=view!=='tasks'&&!!(window.Mesira&&window.Mesira.got(k));
+    const aria=`${WD[w]} ${hebLabel(h)}, ${gregLabel(dt)}${hol?', '+hol:''}${label?', '+label:''}${got?', הלקוח הוריד את החומרים':''}`;
     html+=`<button type="button" class="${cls}" data-k="${k}" aria-label="${esc(aria)}">
       <span class="nums"><span class="main">${main}</span><span class="other">${other}</span></span>
       ${hol?`<span class="hol">${esc(hol)}</span>`:''}
+      ${got?'<span class="got" aria-hidden="true">✓</span>':''}
       ${view==='tasks' ? taskChip(k) : `${dayItems(k).length?'<span class="tdot" aria-hidden="true"></span>':''}
       ${js.slice(0,2).map(je=>{const l=lab(je); return l?`<span class="job ${isCanc(je)?'canc':ps(je)}${isR(je)?' rb':''}${multi?' one':''}">${esc(l)}</span>`:'';}).join('')}${js.length>2?`<span class="more">+${js.length-2}</span>`:''}
       ${billSum>0?`<span class="amt ${amtCls}">${!multi&&isCanc(e)?'ביטול ':''}₪${nf.format(billSum)}</span>`:(!multi&&e&&isCanc(e)&&payOf(e)>0?`<span class="amt canc">₪${nf.format(payOf(e))}</span>`:'')}`}
@@ -1831,6 +1835,7 @@ function guard(f){ _back.push(f); try{ history.pushState({jb:_back.length},''); 
 function unguard(){ if(!_back.length) return; _back.pop(); _ignorePop++; try{ history.back(); }catch(e){ _ignorePop--; } }
 window.addEventListener('popstate',()=>{ if(_ignorePop>0){ _ignorePop--; return; } const f=_back.pop(); if(f) f(); });
 
+window.addEventListener('mesira-got',()=>{ try{ render(); }catch(_){} });
 $('grid').addEventListener('click',ev=>{const b=ev.target.closest('[data-k]'); if(!b) return; if(view==='tasks') openTasks(b.dataset.k); else openDay(jobKeys(b.dataset.k)[0]||b.dataset.k);});
 $('bzMe').onclick=()=>{ setBiz('me'); renderJobTabs(editingKey); };
 $('bzR').onclick=()=>{ setBiz('r'); renderJobTabs(editingKey); };
