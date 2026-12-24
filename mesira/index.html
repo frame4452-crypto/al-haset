@@ -586,7 +586,7 @@ function manage() {
       if (d.junk) warn.push(`קבצי מערכת נסתרים של המחשב שהלקוח לא יקבל (אין בהם תוכן שלך): ${d.junk}`);
       if (d.docs.length) warn.push(`מסמכי Google (Docs, Sheets) ייפתחו בקישור ולא יירדו עם השאר: ${d.docs.length}`);
       if (d.renamed.length) warn.push('שמות שישתנו כי הם כפולים או לא חוקיים ב-Windows: ' + d.renamed.slice(0, 5).map(r => `\u2068${r.from}\u2069 ← \u2068${r.to}\u2069`).join(', ') + (d.renamed.length > 5 ? ` ועוד ${d.renamed.length - 5}` : ''));
-      const it = { id: Date.now().toString(36), sid, code: pass || undefined, ref: p.ref || null, folder: f.id, project: t, client: c, link, files: d.files.length, bytes: d.bytes, created: new Date().toISOString() };
+      const it = { id: Date.now().toString(36), sid, code: pass || undefined, ref: p.ref || null, folder: f.id, rk: f.rk || undefined, project: t, client: c, link, files: d.files.length, bytes: d.bytes, created: new Date().toISOString() };
       store.set('deliveries', [it, ...store.get('deliveries', []).filter(x => sid ? x.sid !== sid : !(!x.sid && x.folder === f.id && x.project === t))].slice(0, 300));
       out.replaceChildren(h('div', { class: 'note ok' }, h('b', {}, `הקישור מוכן · ${count(d.files.length)} · ${size(d.bytes)}`), actions(it)), warn.length ? h('div', { class: 'note' }, h('b', {}, 'כדאי לבדוק לפני השליחה:'), h('ul', {}, warn.map(w => h('li', {}, w)))) : '');
       if (sid && s.hook && it.ref) await hook(s.hook, { t: s.tok, rows: [{ s: sid, k: it.ref, n: t, st: 0 }] });
@@ -599,7 +599,11 @@ function actions(it) {
   const same = !it.project || (it.client && it.project.trim() === it.client.trim());
   const txt = `${it.client ? it.client + ', ' : ''}הקבצים${same ? '' : ' של ' + it.project} מוכנים, עדיף לפתוח במחשב:\n${it.link}`;
   const ct = it.code ? `הקוד לפתיחת הקבצים: ${it.code}` : '';
-  return h('div', { class: 'row', style: 'margin-top:10px' }, h('a', { class: 'btn pri', target: '_blank', rel: 'noopener', href: 'https://wa.me/?text=' + encodeURIComponent(txt + (ct ? '\nהקוד יישלח בנפרד.' : '')) }, 'שליחה בוואטסאפ'), ct && h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: 'https://wa.me/?text=' + encodeURIComponent(ct) }, 'שליחת הקוד ' + it.code), h('button', { onclick: e => copy(it.link, e.target) }, 'העתקת הקישור'), h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: it.link }, 'כך הלקוח רואה'));
+  // הדף חסום אצל הלקוח בסינון: קישור ישיר לתיקייה. בלי מעקב ובלי קוד
+  const dl = it.folder && `https://drive.google.com/drive/folders/${encodeURIComponent(it.folder)}?` + (it.rk ? 'resourcekey=' + encodeURIComponent(it.rk) + '&' : '') + 'usp=sharing';
+  const direct = dl && h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: 'https://wa.me/?text=' + encodeURIComponent(`${it.client ? it.client + ', ' : ''}הנה קישור ישיר לקבצים${same ? '' : ' של ' + it.project} ב-Google Drive:\n${dl}\nאשמח להודעה קצרה כשהכול ירד.`),
+    onclick: e => { if (it.code && !confirm('הקישור הישיר נפתח בלי הקוד: כל מי שיקבל אותו יוכל להוריד את הקבצים. לשלוח בכל זאת?')) e.preventDefault(); } }, 'הדף חסום אצל הלקוח? קישור Drive');
+  return h('div', { class: 'row', style: 'margin-top:10px' }, h('a', { class: 'btn pri', target: '_blank', rel: 'noopener', href: 'https://wa.me/?text=' + encodeURIComponent(txt + (ct ? '\nהקוד יישלח בנפרד.' : '')) }, 'שליחה בוואטסאפ'), ct && h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: 'https://wa.me/?text=' + encodeURIComponent(ct) }, 'שליחת הקוד ' + it.code), h('button', { onclick: e => copy(it.link, e.target) }, 'העתקת הקישור'), h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: it.link }, 'כך הלקוח רואה'), direct);
 }
 const when = t => new Date(t).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
 let cur = null, fold = null;
