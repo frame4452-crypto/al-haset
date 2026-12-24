@@ -718,8 +718,10 @@ async function askCode(j, id) {
   } }, h('label', { for: 'code', style: 'margin:0' }, 'קוד גישה'), inp, go);
   app.replaceChildren(brand(pub, pub.k), h('section', { class: 'hero' }, h('h1', { style: 'font-size:clamp(30px,6vw,52px)' }, 'הקבצים מוגנים בקוד'), f, msg)); inp.focus();
 }
+// כתובת אישית מציגה רק מסירות של בעל הכתובת. השדה owner נאכף בשרת, ואי אפשר לזייף אותו
+const ONLY = LOCAL ? window.__only : { 'yaakov-sound.github.io': 'BvB2C26mRnb7XBhWAZGSFlnwak03' }[location.hostname];
 async function short(id) {
-  try { const j = JSON.parse(undoc(await fsq('/mesira/' + id)).data); if (j.e) return askCode(j, id); client(okLink(j.o), id); }
+  try { const w = undoc(await fsq('/mesira/' + id)), j = JSON.parse(w.data); if (ONLY && w.owner !== ONLY) throw Object.assign(new Error('owner'), { status: 404 }); if (j.e) return askCode(j, id); client(okLink(j.o), id); }
   catch (e) {
     const gone = e.status === 404;
     app.replaceChildren(h('h1', {}, gone ? 'הקישור כבר לא פעיל' : 'לא הצלחנו לפתוח את הקישור'), h('p', { class: 'mut' }, gone ? 'בקשו קישור חדש ממי ששלח אותו.' : 'בדקו את החיבור לאינטרנט ונסו שוב.'), gone ? '' : h('div', { class: 'row', style: 'margin-top:16px' }, h('button', { class: 'pri', onclick: () => location.reload() }, 'ניסיון נוסף')));
@@ -728,7 +730,7 @@ async function short(id) {
 function route() {
   const sh = /^#(?:s=)?([\w-]{12,40})$/.exec(location.hash); if (sh) return short(sh[1]);
   const m = /^#d=([\w-]+)$/.exec(location.hash);
-  if (!m && !LOCAL && !/\/mesira\/(index\.html)?$/.test(location.pathname)) { app.replaceChildren(h('h1', {}, 'מסירת קבצים'), h('p', { class: 'mut' }, 'כדי להגיע לקבצים, פתחו את הקישור המלא שקיבלתם.')); return; }
+  if ((!m || ONLY) && (ONLY || !LOCAL && !/\/mesira\/(index\.html)?$/.test(location.pathname))) { app.replaceChildren(h('h1', {}, 'מסירת קבצים'), h('p', { class: 'mut' }, 'כדי להגיע לקבצים, פתחו את הקישור המלא שקיבלתם.')); return; }
   if (!m) return manage();
   let o; try { o = okLink(dec(m[1])); } catch (e) { app.replaceChildren(h('h1', {}, 'הקישור לא שלם'), h('p', { class: 'mut' }, 'ייתכן שנחתך בהעתקה. בקשו שישלחו אותו שוב.')); return; }
   client(o);
