@@ -2334,6 +2334,8 @@ async function persist(y){
   if(mode2!=='db'){ try{localStorage.setItem('workdays',JSON.stringify(days)); setStatus('נשמר בטלפון הזה בלבד');}catch(e){setStatus('לא הצלחתי לשמור',true)} return; }
   if(queue[y]){queue[y].again=true; return queue[y].p;}
   const run=async()=>{
+    if(!srvLoaded){ await Promise.race([ready,new Promise(r=>setTimeout(r,8000))]); }
+    if(!srvLoaded&&Object.keys(yearDays(y)).length<=2){ setStatus('היומן עוד לא נטען מהשרת, ולכן לא שמרתי כדי לא לדרוס נתונים. בדוק חיבור ונסה שוב.',true); return; }
     setStatus('שומר…');
     try{ await db.doc('years/'+y).set({days:yearDays(y)}); setStatus('נשמר'); }
     catch(e){
@@ -2824,7 +2826,7 @@ async function gcalSync(k,deletedEntry){
 }
 
 // ---------- start / finish ----------
-let readyResolve; const ready=new Promise(r=>readyResolve=r);
+let readyResolve, srvLoaded=false; const ready=new Promise(r=>readyResolve=r);
 const nowHM=()=>{const n=new Date(); return `${String(n.getHours()).padStart(2,'0')}:${String(n.getMinutes()).padStart(2,'0')}`};
 const localKey=(off=0)=>{const n=new Date(); return keyOf(addDays(mk(n.getFullYear(),n.getMonth(),n.getDate()),off));};
 function openShift(){ const today=localKey(0), hm=nowHM(); for(const d of [today,localKey(-1)]) for(const k of jobKeys(d)){ const e=days[k]; if(e&&e.start&&!e.end&&!isCanc(e)&&!(d===today&&e.start>hm)) return k; } return null; }
@@ -2984,7 +2986,7 @@ render(); renderClock(); handleHash();
     // keep local edits that are still being saved
     for(const y in queue) Object.assign(next,yearDays(y));
     days=next;
-    if(!snap.metadata.fromCache){ readyResolve(); clearTimeout(timer); if(!Object.keys(queue).length) setStatus('מסונכרן'); }
+    if(!snap.metadata.fromCache){ srvLoaded=true; readyResolve(); clearTimeout(timer); if(!Object.keys(queue).length) setStatus('מסונכרן'); }
     if(!editingKey) render(); renderClock();
   },err=>{ clearTimeout(timer); setStatus('אין גישה לנתונים כרגע.',true); });
 })();

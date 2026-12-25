@@ -32,5 +32,16 @@ rep(""":host([data-tight]) .cell:has(.job) .hol{display:none}""", """:host([data
 .cell.sq3 .job{-webkit-line-clamp:1}.cell.sq3 .job.one:nth-of-type(n+2){display:none}""")
 rep("""host.style.setProperty('--cellH',ch+'px'); if(ch<70) host.setAttribute('data-tight',''); else host.removeAttribute('data-tight'); };""",
     """host.style.setProperty('--cellH',ch+'px'); if(ch<70) host.setAttribute('data-tight',''); else host.removeAttribute('data-tight'); try{ window.__jSq&&window.__jSq(); }catch(e){} };""")
+# safety: never write a whole year over the server when the journal has not loaded from the server
+# (a weak connection could leave the journal empty; saving one day then would replace the whole year)
+rep("""  const run=async()=>{
+    setStatus('שומר…');
+    try{ await db.doc('years/'+y).set({days:yearDays(y)}); setStatus('נשמר'); }""", """  const run=async()=>{
+    if(!srvLoaded){ await Promise.race([ready,new Promise(r=>setTimeout(r,8000))]); }
+    if(!srvLoaded&&Object.keys(yearDays(y)).length<=2){ setStatus('היומן עוד לא נטען מהשרת, ולכן לא שמרתי כדי לא לדרוס נתונים. בדוק חיבור ונסה שוב.',true); return; }
+    setStatus('שומר…');
+    try{ await db.doc('years/'+y).set({days:yearDays(y)}); setStatus('נשמר'); }""")
+rep("""    if(!snap.metadata.fromCache){ readyResolve();""", """    if(!snap.metadata.fromCache){ srvLoaded=true; readyResolve();""")
+rep("""let readyResolve; const ready=new Promise(r=>readyResolve=r);""", """let readyResolve, srvLoaded=false; const ready=new Promise(r=>readyResolve=r);""")
 open(P, 'w', encoding='utf-8').write(s)
 print('patch_fix OK')
