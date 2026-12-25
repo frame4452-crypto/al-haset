@@ -1,0 +1,75 @@
+diff --git a/index.html b/index.html
+index 47de8d8..da0955b 100644
+--- a/index.html
++++ b/index.html
+@@ -557,6 +557,7 @@ main{gap:10px}
+ <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+ <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+ <script src="fb-shim.js"></script>
++<script src="mesira/app.js" defer></script>
+ <script src="act.js"></script>
+ <style>
+ #loginScreen{position:fixed;inset:0;z-index:9999;background:linear-gradient(160deg,#F7941D 0%,#EE5A3C 55%,#C8234E 100%);display:flex;align-items:center;justify-content:center;padding:24px;font-family:'Rubik','Assistant',system-ui,sans-serif;direction:rtl}
+@@ -691,6 +692,8 @@ header{display:flex;flex-direction:column;gap:10px}
+ .cell .tk{margin-top:auto;border-radius:5px;padding:2px 3px;font-size:11px;font-weight:700;text-align:center;background:var(--accent-soft);color:var(--accent)}
+ .cell .tk.done{background:var(--paid-soft);color:var(--paid)}
+ .cell .tk.late{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--danger)}
++.cell:has(.got) .other{flex-basis:100%}
++.cell .got{position:absolute;top:5px;left:5px;width:15px;height:15px;border-radius:50%;background:#15803D;color:#fff;font-size:10px;font-weight:700;line-height:15px;text-align:center;box-shadow:0 0 0 1.5px var(--surface)}
+ .cell .tdot{position:absolute;top:5px;left:50%;width:6px;height:6px;border-radius:50%;background:var(--accent);transform:translateX(-50%)}
+ .tlist{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+ .titem{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+@@ -1364,6 +1367,7 @@ label[hidden]{display:none!important}
+     <button type="button" class="btn" id="pdfBtn">סיכום PDF ללקוח</button>
+     <button type="button" class="btn" id="muBtn" hidden>דרישה מרוכזת ללקוח</button>
+     </div>
++    <div id="msrBox" hidden></div>
+     <div class="actions sticky-act">
+       <button type="submit" class="btn primary">שמירה</button>
+       <button type="button" class="btn" id="cancelBtn">ביטול</button>
+@@ -1757,10 +1761,12 @@ function render(){
+     const amtCls = !multi ? (e?ps(e):'') : sts.includes('noinv')?'noinv' : (sts.includes('pend')||sts.includes('part'))?'pend' : 'paid';
+     
+     const cls=['cell', w===6?'sat':'', hol?'holiday':'', k===tKey?'today':''].join(' ');
+-    const aria=`${WD[w]} ${hebLabel(h)}, ${gregLabel(dt)}${hol?', '+hol:''}${label?', '+label:''}`;
++    const got=view!=='tasks'&&!!(window.Mesira&&window.Mesira.got(k));
++    const aria=`${WD[w]} ${hebLabel(h)}, ${gregLabel(dt)}${hol?', '+hol:''}${label?', '+label:''}${got?', הלקוח הוריד את החומרים':''}`;
+     html+=`<button type="button" class="${cls}" data-k="${k}" aria-label="${esc(aria)}">
+       <span class="nums"><span class="main">${main}</span><span class="other">${other}</span></span>
+       ${hol?`<span class="hol">${esc(hol)}</span>`:''}
++      ${got?'<span class="got" aria-hidden="true">✓</span>':''}
+       ${view==='tasks' ? taskChip(k) : `${dayItems(k).length?'<span class="tdot" aria-hidden="true"></span>':''}
+       ${js.slice(0,2).map(je=>{const l=lab(je); return l?`<span class="job ${isCanc(je)?'canc':ps(je)}${isR(je)?' rb':''}${multi?' one':''}">${esc(l)}</span>`:'';}).join('')}${js.length>2?`<span class="more">+${js.length-2}</span>`:''}
+       ${billSum>0?`<span class="amt ${amtCls}">${!multi&&isCanc(e)?'ביטול ':''}₪${nf.format(billSum)}</span>`:(!multi&&e&&isCanc(e)&&payOf(e)>0?`<span class="amt canc">₪${nf.format(payOf(e))}</span>`:'')}`}
+@@ -1819,6 +1825,7 @@ function openDay(k,switching,pre){
+   $('placeList').innerHTML=uniq('place').filter(v=>!/^https?:/i.test(v)).map(v=>`<option value="${esc(v)}">`).join(''); updNav(); updCal();
+   if(!switching){ $('scrim').classList.add('open'); guard(()=>_rawCloseSheet()); } else $('sheet').scrollTop=0;
+   setTimeout(()=>$('fClient').focus(),50);
++  try{ window.Mesira&&window.Mesira.day(k,$('msrBox'),()=>({client:$('fClient').value.trim(),project:$('fProject').value.trim()}),{guard,unguard,saved:()=>!!days[k]}); }catch(_){}
+ }
+ function _rawCloseSheet(){ $('scrim').classList.remove('open'); editingKey=null; }
+ function closeSheet(){ if(!$('scrim').classList.contains('open')) return; _rawCloseSheet(); unguard(); }
+@@ -1828,6 +1835,7 @@ function guard(f){ _back.push(f); try{ history.pushState({jb:_back.length},'');
+ function unguard(){ if(!_back.length) return; _back.pop(); _ignorePop++; try{ history.back(); }catch(e){ _ignorePop--; } }
+ window.addEventListener('popstate',()=>{ if(_ignorePop>0){ _ignorePop--; return; } const f=_back.pop(); if(f) f(); });
+ 
++window.addEventListener('mesira-got',()=>{ try{ render(); }catch(_){} });
+ $('grid').addEventListener('click',ev=>{const b=ev.target.closest('[data-k]'); if(!b) return; if(view==='tasks') openTasks(b.dataset.k); else openDay(jobKeys(b.dataset.k)[0]||b.dataset.k);});
+ $('bzMe').onclick=()=>{ setBiz('me'); renderJobTabs(editingKey); };
+ $('bzR').onclick=()=>{ setBiz('r'); renderJobTabs(editingKey); };
+@@ -3987,6 +3995,7 @@ function backupNag(){if(!S.isOwner||S.canWrite===false||S.lastBackup===undefined
+ const XL_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13l4 5M12 13l-4 5"/></svg>';
+ function openMenu(){
+   let h='<h3>תפריט</h3><div class="menu-list">';
++  if(window.Mesira&&window.Mesira.on())h+='<button class="menu-item" data-act="mesira"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11M7.5 9.5L12 14l4.5-4.5M4 20h16"/></svg><span>מסירת קבצים<small>קישור הורדה ללקוח, ומה כבר ירד</small></span></button>';
+   h+='<button class="menu-item" data-act="msOpen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg><span>סיכום חודשי חכם<small>כמה משפטים על החודש שמוצג: חריגות, שינויים ומה נשאר</small></span></button>';
+   if(S.canWrite!==false&&S.sample)h+='<button class="menu-item" data-act="impOpen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M12 13v5M9.5 15.5L12 18l2.5-2.5"/></svg><span>ייבוא פירוט כרטיס אשראי<small>PDF, אקסל או צילומי מסך. מוסיף רק מה שעוד לא רשום</small></span></button>';
+   h+='<button class="menu-item" data-act="expBudget">'+XL_ICON+'<span>ייצוא הוצאות והכנסות לאקסל<small>כל התנועות, סיכום חודשי, לפי קטגוריה, תקציב וחשבונות</small></span></button>';
+@@ -4510,6 +4519,7 @@ document.addEventListener('click',async e=>{
+       try{await S.db.collection('accounts').doc(f.id).delete();closeSheet();toast('נמחק')}catch(err){f.error=writeErr(err);renderAccSheet()}break;
+     case 'saveBudget':saveBudget();break;
+     case 'menu':openMenu();break;
++    case 'mesira':closeSheet();setTimeout(()=>window.Mesira.open(),60);break;
+     case 'newRec':S.form=newForm('expense');S.form.repeat=true;S.confirmDel=null;renderForm();break;
+     case 'editRec':recSheet(el.dataset.id);break;
+     case 'saveRec':saveRec();break;
