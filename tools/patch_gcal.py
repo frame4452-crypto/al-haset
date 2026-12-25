@@ -60,5 +60,12 @@ async function gcalBackfill(){
 }
 window.addEventListener('gcal-change',()=>{ try{ if(S.gcalWant&&window.alHasetCal.connected()){ S.gcalWant=false; toast('יומן גוגל חובר ✓'); gcalBackfill(); } if(S.gcalSheet&&!$('backdrop').hidden&&document.querySelector('[data-act^="gcal"]')) gcalSheet(); }catch(e){} });
 function openSheet(html){""")
+# find only this job's own event: "#2026-12-27" must not match "#2026-12-27~2"; never remove events without this job's mark
+rep("""    const mine=evs.filter(v=>String(v.description||'').includes('#'+k));
+    if(mine.length) return mine.map(v=>v.id);
+    const others=jobKeys(d).filter(x=>x!==k&&days[x]&&days[x].gcal);
+    const legacy=evs.filter(v=>!/\\n#\\d{4}-\\d\\d-\\d\\d/.test(String(v.description||''))&&!others.some(x=>days[x].gcal===v.id));
+    return jobKeys(d).length<=1?legacy.map(v=>v.id):[];""", """    const tag=new RegExp('\\\\n#'+k.replace(/[~]/g,'\\\\~')+'\\\\s*$');
+    return evs.filter(v=>tag.test(String(v.description||''))).map(v=>v.id);""")
 open(P, 'w', encoding='utf-8').write(s)
 print('patch_gcal OK')

@@ -2793,11 +2793,8 @@ async function gcalFind(m,k,e){
   try{ const d=dOf(k), nd=keyOf(addDays(fromKey(d),1));
     const r=await m.callTool('Google Calendar','list_events',{startTime:d+'T00:00:00',endTime:nd+'T06:00:00',fullText:'יום צילום מהיומן שלי',pageSize:50});
     const evs=(gcalParse(r).events||[]).filter(v=>v&&v.id&&String(v.description||'').startsWith('יום צילום מהיומן שלי'));
-    const mine=evs.filter(v=>String(v.description||'').includes('#'+k));
-    if(mine.length) return mine.map(v=>v.id);
-    const others=jobKeys(d).filter(x=>x!==k&&days[x]&&days[x].gcal);
-    const legacy=evs.filter(v=>!/\n#\d{4}-\d\d-\d\d/.test(String(v.description||''))&&!others.some(x=>days[x].gcal===v.id));
-    return jobKeys(d).length<=1?legacy.map(v=>v.id):[];
+    const tag=new RegExp('\\n#'+k.replace(/[~]/g,'\\~')+'\\s*$');
+    return evs.filter(v=>tag.test(String(v.description||''))).map(v=>v.id);
   }catch(_){ return []; } }
 async function gcalSync(k,deletedEntry){
   try{

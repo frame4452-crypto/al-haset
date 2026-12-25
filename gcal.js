@@ -60,8 +60,12 @@
     return local.slice(0, 19) + s + String(Math.floor(a / 60)).padStart(2, '0') + ':' + String(a % 60).padStart(2, '0');
   }
   function when(t, allDay) { return allDay ? { date: t.slice(0, 10) } : { dateTime: t.slice(0, 19), timeZone: TZ }; }
+  // every event this app makes carries a private mark, so the app only ever finds, changes or removes its own events
+  // (never events another app or the user put in the calendar)
+  function tagOf(desc) { var m = /\n#(\d{4}-\d\d-\d\d(?:~\d{1,2})?)\s*$/.exec(desc || ''); return m ? m[1] : ''; }
   function body(a) {
-    var b = { summary: a.summary, description: a.description, location: a.location || '', start: when(a.startTime, a.allDay), end: when(a.endTime, a.allDay) };
+    var b = { summary: a.summary, description: a.description, location: a.location || '', start: when(a.startTime, a.allDay), end: when(a.endTime, a.allDay),
+      extendedProperties: { private: { alhaset: '1', k: tagOf(a.description) } } };
     if (a.useDefaultReminders) b.reminders = { useDefault: true };
     return b;
   }
@@ -80,7 +84,7 @@
       a = a || {};
       if (tool === 'list_events') {
         var q = new URLSearchParams({ timeMin: rfc(a.startTime), timeMax: rfc(a.endTime), singleEvents: 'true', maxResults: String(a.pageSize || 50) });
-        if (a.fullText) q.set('q', a.fullText);
+        q.append('privateExtendedProperty', 'alhaset=1');
         var l = await call('GET', API + '?' + q.toString());
         return { events: (l.items || []).map(function (v) { return { id: v.id, description: v.description || '', summary: v.summary || '' }; }) };
       }
