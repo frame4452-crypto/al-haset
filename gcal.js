@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   // OAuth client of the Firebase project (Google Cloud → Credentials → "Web client")
-  var CLIENT_ID = '';
+  var CLIENT_ID = '310857119045-au354t964hk30qmv5nooe39hq7g9vkb6.apps.googleusercontent.com';
   var SCOPE = 'https://www.googleapis.com/auth/calendar.events';
   var API = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
   var TZ = 'Asia/Jerusalem';
