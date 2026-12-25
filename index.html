@@ -557,6 +557,8 @@ main{gap:10px}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="fb-shim.js"></script>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script src="gcal.js"></script>
 <script src="mesira/app.js" defer></script>
 <script src="act.js"></script>
 <style>
@@ -2772,11 +2774,12 @@ let gcalOK=null, gcalWarned=false;
 async function gcalMcp(){ try{ const m=JCLAUDE&&await JCLAUDE.use('mcp'); return m||null; }catch(_){ return null; } }
 function gcalTimes(k,e){ const dk=dOf(k), [hh,mm]=e.start.split(':').map(Number); const p2=n=>String(n).padStart(2,'0');
   const [y,mo,d]=dk.split('-').map(Number); let eh=hh+11, em=mm; if(e.end){ const [a,b]=e.end.split(':').map(Number); eh=a<hh||(a===hh&&b<=mm)?a+24:a; em=b; }
-  const s0=`${dk}T${p2(hh)}:${p2(mm)}:00`; const ed=new Date(Date.UTC(y,mo-1,d,eh,em)); const e0=`${ed.toISOString().slice(0,10)}T${p2(ed.getUTCHours())}:${p2(ed.getUTCMinutes())}:00`;
+  const sd=new Date(Date.UTC(y,mo-1,d,hh,mm-(Number(e.early)||0))); const s0=`${sd.toISOString().slice(0,10)}T${p2(sd.getUTCHours())}:${p2(sd.getUTCMinutes())}:00`; const ed=new Date(Date.UTC(y,mo-1,d,eh,em)); const e0=`${ed.toISOString().slice(0,10)}T${p2(ed.getUTCHours())}:${p2(ed.getUTCMinutes())}:00`;
   return {startTime:s0,endTime:e0}; }
 function gcalBody(k,e){ const pl=(e.place||'').trim(), url=/^https?:\/\//i.test(pl);
-  return {summary:'צילום · '+((e.client||e.project||'').trim()||'יום עבודה')+(e.client&&e.project?' · '+e.project.trim():''), ...gcalTimes(k,e),
-    location:url?'':pl, description:'יום צילום מהיומן שלי'+(url?'\nמיקום: '+pl:'')+(e.notes?'\n'+e.notes:'')+'\n#'+k}; }
+  const who=(typeof whoOf==='function'?whoOf(e):(e.client||e.project||'').trim());
+  return {summary:'צילום · '+(who||'יום עבודה')+(e.project&&who!==e.project.trim()?' · '+e.project.trim():''), ...gcalTimes(k,e),
+    location:url?'':pl, description:'יום צילום מהיומן שלי'+(e.start&&Number(e.early)>0?`\nהגעה ${gcalTimes(k,e).startTime.slice(11,16)} · תחילת צילום ${e.start}`:'')+(url?'\nמיקום: '+pl:'')+(e.notes?'\n'+e.notes:'')+'\n#'+k}; }
 // read an event id (or a list of events) out of a connector result, whatever shape it comes in
 function gcalParse(r){ let p=r&&r.payload!==undefined?r.payload:r;
   const tryJson=t=>{ try{ return JSON.parse(t); }catch(_){ return null; } };
@@ -2806,7 +2809,7 @@ async function gcalSync(k,deletedEntry){
     const m=await gcalMcp(); if(!m){ gcalOK=false; return; }
     if(!want){ const ids=id?[id]:await gcalFind(m,k,old||{}); if(!ids.length) return;
       for(const did of ids){ try{ await m.callTool('Google Calendar','delete_event',{eventId:did,notificationLevel:'NONE'}); }catch(_){} }
-      if(e){ delete e.gcal; delete e.gcalSig; persist(k.slice(0,4)); } toast('האירוע הוסר מהיומן של גוגל'); gcalOK=true; return; }
+      if(e){ delete e.gcal; delete e.gcalSig; persist(k.slice(0,4)); } if(!window.__gcalQuiet) toast('האירוע הוסר מהיומן של גוגל'); gcalOK=true; return; }
     const body=gcalBody(k,e), sig=JSON.stringify(body);
     if(id&&e.gcalSig===sig) return;
     // look for events this job already has in the calendar; keep one, remove leftovers
@@ -2819,8 +2822,8 @@ async function gcalSync(k,deletedEntry){
       if(!nid){ const again=await gcalFind(m,k,e); nid=again[0]||null; } }
     if(!nid) throw new Error('no id');
     if(days[k]){ days[k].gcal=nid; days[k].gcalSig=sig; persist(k.slice(0,4)); }
-    gcalOK=true; toast(useId?'עודכן גם ביומן של גוגל ✓':'נוסף ליומן של גוגל ✓ · וויז יזכיר מתי לצאת');
-  }catch(err){ gcalOK=false; if(!gcalWarned){ gcalWarned=true; toast('לא הצלחתי לעדכן את היומן של גוגל. אפשר להוסיף ידנית מהכפתור בחלון של היום.'); } }
+    gcalOK=true; if(!window.__gcalQuiet) toast(useId?'עודכן גם ביומן של גוגל ✓':'נוסף ליומן של גוגל ✓ · וויז יזכיר מתי לצאת');
+  }catch(err){ gcalOK=false; if(window.__gcalQuiet) throw err; if(window.alHasetCal&&alHasetCal.on()&&err&&err.code==='no_token'){ toast('כדי לעדכן את יומן גוגל צריך לאשר שוב: תפריט ← יומן גוגל'); return; } if(!gcalWarned){ gcalWarned=true; toast('לא הצלחתי לעדכן את היומן של גוגל. אפשר להוסיף ידנית מהכפתור בחלון של היום.'); } }
 }
 
 // ---------- start / finish ----------
@@ -2904,7 +2907,7 @@ function updNav(){ const pl=$('fPlace').value.trim(); $('navRow').hidden=!pl; if
   $('navWaze').href=other?pl:wazeUrl(pl); $('navGmap').href=other?pl:gmapUrl(pl); $('navGmap').hidden=other||(isUrl(pl)&&/waze\./i.test(pl)); $('navWaze').hidden=isUrl(pl)&&/google\.|goo\.gl/i.test(pl); }
 $('fPlace').addEventListener('input',updNav);
 function updCal(){ const a=$('calLink'); if(!a||!editingKey) return; const st=$('fStart').value, dk=dOf(editingKey);
-  if(!st||dk<localKey(0)||gcalOK){ a.hidden=true; return; }
+  if(!st||dk<localKey(0)||gcalOK||(window.alHasetCal&&alHasetCal.on())){ a.hidden=true; return; }
   const pl=$('fPlace').value.trim(), cl=$('fClient').value.trim(), pr=$('fProject').value.trim();
   const [y,m,d]=dk.split('-'), [hh,mm]=st.split(':').map(Number), en=$('fEnd').value;
   const ea=Number($('fEarly').value)||0, s0=new Date(Date.UTC(+y,+m-1,+d,hh,mm-ea)); const t0=s0.toISOString().slice(0,10).replace(/-/g,'')+'T'+String(s0.getUTCHours()).padStart(2,'0')+String(s0.getUTCMinutes()).padStart(2,'0')+'00';
@@ -2957,7 +2960,7 @@ $('sumBar').onclick=openSum;
 $('incGoal').addEventListener('click',ev=>{ if(!ev.target.closest('[data-goal]')) return; $('sumScrim').classList.remove('open'); unguard(); setTimeout(()=>window.__goGoal&&window.__goGoal(),60); });
 $('sumClose').onclick=()=>{ $('sumScrim').classList.remove('open'); unguard(); };
 $('sumScrim').addEventListener('click',ev=>{ if(ev.target===$('sumScrim')){ $('sumScrim').classList.remove('open'); unguard(); } });
-try{ (o=>{ window.__J=o; })({ HEB_MONTHS, WD, get days(){return days;}, debtList, openShift, plannedToday, liveCalc, lastRateFor, clockAction, openDay, jobKeys, localKey, nowHM, isR, isCanc, billOf, payState, wazeUrl, gmapUrl, isUrl, fromKey, heb, gem, hebMonthName,
+try{ (o=>{ window.__J=o; })({ HEB_MONTHS, WD, get days(){return days;}, gcalSync, debtList, openShift, plannedToday, liveCalc, lastRateFor, clockAction, openDay, jobKeys, localKey, nowHM, isR, isCanc, billOf, payState, wazeUrl, gmapUrl, isUrl, fromKey, heb, gem, hebMonthName,
   showDebts:()=>{ if(view!=='work') setView('work'); debtsOpen=true; renderDebts(); openSum(); setTimeout(()=>{ const b=$('debtBtn'); if(b&&!b.hidden) b.scrollIntoView({block:'start',behavior:'smooth'}); },150); } }); }catch(_){}
 async function handleHash(){
   const h=location.hash.replace('#','');
@@ -4093,6 +4096,7 @@ function backupNag(){if(!S.isOwner||S.canWrite===false||S.lastBackup===undefined
 const XL_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13l4 5M12 13l-4 5"/></svg>';
 function openMenu(){
   let h='<h3>תפריט</h3><div class="menu-list">';
+  h+='<button class="menu-item" data-act="gcalOpen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>יומן גוגל<small>'+(window.alHasetCal&&alHasetCal.on()?'מחובר · ימי הצילום נכנסים לבד':'הוספת ימי הצילום ליומן גוגל שלך')+'</small></span></button>';
   if(window.Mesira&&window.Mesira.on())h+='<button class="menu-item" data-act="mesira"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11M7.5 9.5L12 14l4.5-4.5M4 20h16"/></svg><span>מסירת קבצים<small>קישור הורדה ללקוח, ומה כבר ירד</small></span></button>';
   h+='<button class="menu-item" data-act="msOpen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg><span>סיכום חודשי חכם<small>כמה משפטים על החודש שמוצג: חריגות, שינויים ומה נשאר</small></span></button>';
   if(S.canWrite!==false&&S.sample)h+='<button class="menu-item" data-act="impOpen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M12 13v5M9.5 15.5L12 18l2.5-2.5"/></svg><span>ייבוא פירוט כרטיס אשראי<small>PDF, אקסל או צילומי מסך. מוסיף רק מה שעוד לא רשום</small></span></button>';
@@ -4183,6 +4187,7 @@ function ensureJournal(){
   const JC={use:async n=>{const v=n==='db'?await userDb():await claude.use(n);if(n!=='db'||!v)return v;return {doc:p=>v.doc(fix(p)),collection:p=>v.collection(fix(p))}},changed:()=>{ try{ window.__onJ&&window.__onJ(); }catch(_){} }};
   S.jFit=()=>{ if(S.view!=='journal') return; const g=root.getElementById('grid'); if(!g) return; const rows=Math.ceil(g.children.length/7)||5; const wd=g.previousElementSibling; const top=(wd?wd.getBoundingClientRect().bottom+5:g.getBoundingClientRect().top)+window.scrollY; const sb=root.getElementById('sumBar'); const gs=getComputedStyle(g), gap=parseFloat(gs.rowGap)||0, card=g.parentElement?parseFloat(getComputedStyle(g.parentElement).paddingBottom)||0:0; const avail=window.innerHeight-top-28-card-(sb?sb.offsetHeight:0)-gap*(rows-1); const ch=Math.max(44,Math.floor(avail/rows)); host.style.setProperty('--cellH',ch+'px'); if(ch<70) host.setAttribute('data-tight',''); else host.removeAttribute('data-tight'); try{ window.__jSq&&window.__jSq(); }catch(e){} };
   window.addEventListener('resize',()=>S.jFit());
+  root.addEventListener('click',ev=>{ const t=ev.target.closest&&ev.target.closest('button[type=submit],#cYes,#cpGo'); if(t&&window.alHasetCal) window.alHasetCal.prime(); },true);
   try{startJournal(root,jdoc,JC)}catch(e){root.innerHTML='<div style="padding:20px;font-family:sans-serif">היומן לא נטען. נסו לרענן.</div>';console.error(e)}
 }
 function setLastApp(a){try{localStorage.setItem('lastApp',a)}catch(e){}}
@@ -4217,6 +4222,23 @@ window.addEventListener('hashchange',()=>{
 
 /* ---------- sheet ---------- */
 let sheetHash=false;
+function gcalSheet(){
+  const C=window.alHasetCal; S.gcalSheet=true;
+  let h='<h3>יומן גוגל</h3>';
+  if(!C||!C.configured()) h+='<p class="muted">החיבור ליומן גוגל עוד לא הופעל באפליקציה. בינתיים אפשר להוסיף יום ליומן מהכפתור בחלון של היום.</p>';
+  else if(!C.on()) h+='<p>כל יום צילום שתשמרו עם שעת התחלה ייכנס לבד ליומן גוגל שלכם, יתעדכן כשמשנים אותו ויימחק כשמבטלים. האירוע מתחיל בשעת ההגעה, עם המקום, כדי שוויז יזכיר מתי לצאת.</p><p class="muted" style="font-size:13px">כל אחד מתחבר ליומן שלו. האפליקציה מקבלת רק הרשאה לאירועים ביומן, ולא רואה מיילים או קבצים.</p><div class="actions"><button class="btn primary" data-act="gcalOn">חיבור ליומן גוגל</button></div><p class="muted" style="font-size:12.5px">אם גוגל מציגה "האפליקציה לא אומתה": לוחצים "מתקדם" ואז "מעבר אל על הסט".</p>';
+  else h+='<div class="ms-list"><div class="ms-item good"><span class="ms-ic">✓</span><span>מחובר ליומן גוגל'+(C.email()?' של <b dir="ltr">'+esc(C.email())+'</b>':'')+'.<br><small>ימי צילום חדשים ושינויים נכנסים ליומן כששומרים את היום.</small></span></div></div><div class="actions" style="flex-direction:column"><button class="btn primary" data-act="gcalAll">הוספת כל ימי הצילום הקרובים ליומן</button><button class="btn ghost" data-act="gcalOff">ניתוק</button></div><p class="muted" style="font-size:12.5px">ההרשאה של גוגל מתחדשת בכל שעה. אם עבר זמן, ייתכן שחלון של גוגל ייפתח לרגע כשאתם שומרים יום.</p>';
+  openSheet(h);
+}
+async function gcalBackfill(){
+  const J=window.__J; if(!J||!J.gcalSync) return; const today=J.localKey(0);
+  const ks=Object.keys(J.days).filter(k=>k.slice(0,10)>=today&&J.days[k].start&&!J.isCanc(J.days[k])).sort();
+  if(!ks.length){ toast('אין ימי צילום קרובים עם שעת התחלה'); return; }
+  toast('מוסיף '+ks.length+' ימים ליומן…'); window.__gcalQuiet=true; let ok=0, bad=0;
+  try{ for(const k of ks){ try{ await J.gcalSync(k); ok++; }catch(e){ bad++; if(e&&e.code==='no_token') break; } } } finally{ window.__gcalQuiet=false; }
+  toast(bad?(ok?'נוספו '+ok+' ימים. חלק לא נוספו, נסו שוב.':'לא הצלחתי להוסיף ליומן. נסו להתחבר מחדש.'):'כל '+ok+' הימים ביומן גוגל ✓');
+}
+window.addEventListener('gcal-change',()=>{ try{ if(S.gcalWant&&window.alHasetCal.connected()){ S.gcalWant=false; toast('יומן גוגל חובר ✓'); gcalBackfill(); } if(S.gcalSheet&&!$('backdrop').hidden&&document.querySelector('[data-act^="gcal"]')) gcalSheet(); }catch(e){} });
 function openSheet(html){
   $('sheet').innerHTML='<div class="sheet-top"><button class="sheet-close" data-act="back" aria-label="חזרה"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>חזרה</button><div class="grab"></div><span style="width:72px"></span></div>'+html;
   $('backdrop').hidden=false;
@@ -4617,6 +4639,10 @@ document.addEventListener('click',async e=>{
       try{await S.db.collection('accounts').doc(f.id).delete();closeSheet();toast('נמחק')}catch(err){f.error=writeErr(err);renderAccSheet()}break;
     case 'saveBudget':saveBudget();break;
     case 'menu':openMenu();break;
+    case 'gcalOpen':gcalSheet();break;
+    case 'gcalOn':{const C=window.alHasetCal;if(!C||!C.connect()){toast('החיבור לגוגל עוד נטען. נסו שוב בעוד רגע.');break}S.gcalWant=true;break}
+    case 'gcalAll':window.alHasetCal&&alHasetCal.prime();gcalBackfill();break;
+    case 'gcalOff':window.alHasetCal&&alHasetCal.disconnect();toast('היומן נותק. האירועים שכבר נוספו נשארים ביומן גוגל.');gcalSheet();break;
     case 'mesira':closeSheet();setTimeout(()=>window.Mesira.open(),60);break;
     case 'newRec':S.form=newForm('expense');S.form.repeat=true;S.confirmDel=null;renderForm();break;
     case 'editRec':recSheet(el.dataset.id);break;
