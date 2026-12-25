@@ -10,6 +10,11 @@ def rep(old, new, count=1):
 rep("""if(window.Mesira&&window.Mesira.on())h+='<button class="menu-item" data-act="mesira">""", """if(window.Mesira)h+='<button class="menu-item" data-act="mesira">""")
 rep("""<span>מסירת קבצים<small>קישור הורדה ללקוח, ומה כבר ירד</small></span></button>';""",
     """<span>מסירת קבצים<small>'+(window.Mesira.on()?'קישור הורדה ללקוח, ומה כבר ירד':'שליחת קבצים מהדרייב ללקוח, עם אישור שירדו')+'</small></span></button>';""")
+# the menu shows which Google account is signed in, with a way to switch
+rep("""  let h='<h3>תפריט</h3><div class="menu-list">';""", """  let h='<h3>תפריט</h3>'; try{ const cu=firebase.auth().currentUser; if(cu) h+='<div class="ms-item neutral" style="margin-bottom:10px"><span style="flex:1;min-width:0">מחובר עם <b dir="ltr" style="overflow-wrap:anywhere">'+esc(cu.email||cu.uid)+'</b></span><button class="btn ghost" data-act="switchAcc" style="flex:none">החלפת חשבון</button></div>'; }catch(e){}
+  h+='<div class="menu-list">';""")
+rep("""    case 'subsOpen':subsSheet();break;""", """    case 'subsOpen':subsSheet();break;
+    case 'switchAcc':if(window.alHasetSignOut)window.alHasetSignOut();break;""")
 # subscriptions screen, only for the app's owner
 rep("""  h+='<button class="menu-item" data-act="gcalOpen">""", """  if(isSubAdmin())h+='<button class="menu-item" data-act="subsOpen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c.8-3.4 3.2-5 6-5s5.2 1.6 6 5M16 4.5a3.5 3.5 0 0 1 0 7M18 15c1.6.6 2.7 2.2 3 5"/></svg><span>מנויים למסירת קבצים<small>רק אתה רואה את זה</small></span></button>';
   h+='<button class="menu-item" data-act="gcalOpen">""")
