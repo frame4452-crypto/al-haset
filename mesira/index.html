@@ -538,6 +538,50 @@ function settings(first) {
 
 const dayOf = r => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(r || ''); return m ? `${+m[3]}.${+m[2]}.${m[1]}` : ''; };
 function preset() { const m = /^#new\??(.*)$/.exec(location.hash); return m ? Object.fromEntries(new URLSearchParams(m[1])) : {}; }
+/* מנוי: חודש ראשון חינם מהפעם הראשונה שנכנסים לכאן, ואחר כך עד התאריך שבעל האפליקציה מסמן.
+   הבדיקה האמיתית היא בכללי Firestore (canDeliver); כאן רק מציגים את המצב. */
+const ADMIN = 'frame4452@gmail.com', BIT = '053-3388096', BIT_WA = '972533388096', DAY_MS = 864e5;
+let subP = null;
+function subState(force) {
+  if (subP && !force) return subP;
+  return subP = (async () => {
+    const u = (await auth()).user; if (!u) return { ok: true, anon: true };
+    if ((u.email || '').toLowerCase() === ADMIN) return { ok: true, admin: true };
+    let d = null;
+    try { d = undoc(await fsq(`/msub/${u.uid}`, null, u)); } catch (e) { if (e.status !== 404) return { ok: true, unknown: true }; }
+    if (!d) {
+      try {
+        await fsq(':commit', { writes: [{ update: { name: `${DOCS}/msub/${u.uid}`, fields: { name: S_(u.displayName || ''), email: S_(u.email || '') } }, updateTransforms: [{ fieldPath: 'created', setToServerValue: 'REQUEST_TIME' }], currentDocument: { exists: false } }] }, u);
+        d = undoc(await fsq(`/msub/${u.uid}`, null, u));
+      } catch (e) { return { ok: true, unknown: true }; }
+    }
+    const now = Date.now(), trialEnd = new Date(+new Date(d.created) + 30 * DAY_MS), until = d.until ? new Date(d.until) : null;
+    const paid = !!(until && +until > now), trial = !paid && +trialEnd > now;
+    return { ok: paid || trial, paid, trial, trialEnd, until, email: u.email || '', name: u.displayName || '' };
+  })().catch(() => ({ ok: true, unknown: true }));
+}
+const dmy = d => d.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', year: 'numeric' });
+const daysTo = d => Math.max(0, Math.ceil((+d - Date.now()) / DAY_MS));
+function subBanner(st, open) {
+  if (st.trial) return h('div', { class: 'note' }, h('b', {}, `חודש ניסיון חינם · נשארו ${daysTo(st.trialEnd)} ימים`), ' ', h('button', { style: 'margin-inline-start:8px', onclick: open }, 'להצטרפות למנוי'));
+  if (st.paid && daysTo(st.until) <= 7) return h('div', { class: 'note' }, h('b', {}, `המנוי מסתיים ב-${dmy(st.until)}`), ' ', h('button', { style: 'margin-inline-start:8px', onclick: open }, 'לחידוש'));
+  return null;
+}
+function paywall(st) {
+  const msg = plan => `שלום, שילמתי בביט ${plan === 'y' ? '₪159 על מנוי שנתי' : '₪19 על מנוי חודשי'} למסירת קבצים ב"על הסט".\nהמייל שלי: ${st.email}`;
+  const copy = h('button', { onclick: async e => { try { await navigator.clipboard.writeText(BIT.replace(/-/g, '')); e.target.textContent = 'הועתק ✓'; } catch (_) {} } }, 'העתקת המספר');
+  return h('section', { class: 'card' },
+    h('h2', {}, st.trial ? 'מנוי למסירת קבצים' : (st.until ? 'המנוי הסתיים' : 'חודש הניסיון הסתיים')),
+    h('p', {}, 'מסירת קבצים היא תוספת בתשלום: קישור קצר ללקוח, דף הורדה עם השם שלך, מעקב מה ירד ו-✓ ביומן.'),
+    h('p', { class: 'mut' }, 'מסירות שכבר נשלחו ממשיכות לעבוד גם בלי מנוי.'),
+    h('div', { class: 'two', style: 'margin-top:14px' },
+      h('div', { class: 'note ok', style: 'margin:0' }, h('b', {}, '₪159 לשנה'), h('div', {}, 'הכי משתלם · כמו ₪13 לחודש')),
+      h('div', { class: 'note', style: 'margin:0' }, h('b', {}, '₪19 לחודש'), h('div', {}, 'בלי התחייבות'))),
+    h('p', { style: 'margin-top:16px' }, 'משלמים בביט למספר ', h('b', { dir: 'ltr' }, BIT), ' ושולחים הודעה. המנוי נפתח תוך זמן קצר.'),
+    h('div', { class: 'row', style: 'margin-top:12px;flex-wrap:wrap' }, copy,
+      h('a', { class: 'btn pri', href: `https://wa.me/${BIT_WA}?text=` + encodeURIComponent(msg('y')), target: '_blank', rel: 'noopener', style: 'text-decoration:none' }, 'שילמתי שנתי · הודעה'),
+      h('a', { class: 'btn', href: `https://wa.me/${BIT_WA}?text=` + encodeURIComponent(msg('m')), target: '_blank', rel: 'noopener', style: 'text-decoration:none' }, 'שילמתי חודשי · הודעה')));
+}
 function manage() {
   const s = store.get('settings', null); if (!s || (!s.key && !BUILT_IN_KEY)) {
     if (pulled) return settings(true);
@@ -562,6 +606,12 @@ function manage() {
       codeRow,
       h('div', { class: 'row', style: 'margin-top:20px' }, make), out);
   history_(hist, p.ref);
+  subState().then(st => {
+    if (!app.contains(form)) return;
+    const open = () => { const pw = paywall(st); form.before(pw); pw.scrollIntoView({ behavior: 'smooth' }); };
+    const b = subBanner(st, open); if (b) form.before(b);
+    if (!st.ok) { form.hidden = true; plus.hidden = true; form.before(paywall(st)); }
+  });
   make.onclick = async () => {
     const f = parseDrive(val('n-f')), t = val('n-t'), c = val('n-c'), key = BUILT_IN_KEY || s.key;
     const say = (x, cl) => out.replaceChildren(h('div', { class: 'note ' + (cl || '') }, x));
@@ -582,7 +632,7 @@ function manage() {
         const data = pass ? { e: await seal(o, pass), pub: { s: o.s, a: o.a, l: o.l, k: o.l ? o.k : undefined } } : meta;
         await fsq('/mesira?documentId=' + id, { fields: { owner: S_(u.uid), created: { timestampValue: new Date().toISOString() }, data: S_(JSON.stringify(data)) } }, u);
         sid = id; link = shortUrl(id);
-      } catch (e) { console.error(e); if (pass) { say('ההגנה בקוד לא נשמרה, ולכן לא נוצר קישור. נסה שוב.', 'bad'); make.disabled = false; return; } }
+      } catch (e) { console.error(e); if (e.status === 403) { const st = await subState(true); if (!st.ok) { out.replaceChildren(paywall(st)); form.hidden = true; make.disabled = false; return; } } if (pass) { say('ההגנה בקוד לא נשמרה, ולכן לא נוצר קישור. נסה שוב.', 'bad'); make.disabled = false; return; } }
       const warn = [];
       if (!sid) warn.push(u ? 'המעקב עוד לא מופעל, ולכן זה קישור ארוך בלי מעקב.' : 'לא נכנסת עם Google, ולכן זה קישור ארוך בלי מעקב.');
       if (!d.files.length) warn.push('אין בתיקייה קבצים להורדה.');

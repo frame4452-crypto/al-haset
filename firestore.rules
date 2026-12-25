@@ -6,11 +6,33 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
 
+    // מנוי למסירת קבצים: חודש ראשון חינם מהפעם הראשונה, ואחר כך עד התאריך שבעל האפליקציה מסמן
+    match /msub/{uid} {
+      allow get: if request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['created', 'name', 'email'])
+        && request.resource.data.created == request.time;
+      allow update: if isAdmin()
+        || (request.auth != null && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'email']));
+      allow delete: if isAdmin();
+    }
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email == 'frame4452@gmail.com' && request.auth.token.email_verified == true;
+    }
+    function canDeliver() {
+      let p = /databases/$(database)/documents/msub/$(request.auth.uid);
+      return isAdmin() || (exists(p) && (
+        get(p).data.created + duration.value(30, 'd') > request.time
+        || get(p).data.get('until', timestamp.date(2000, 1, 1)) > request.time));
+    }
+
     // דף המסירה: מי שיש לו קישור רואה רק אותו. רק מי שיצר אותו רואה את המעקב.
     match /mesira/{id} {
       allow get: if true;
       allow list, delete: if request.auth != null && resource.data.owner == request.auth.uid;
-      allow create: if request.auth != null
+      allow create: if request.auth != null && canDeliver()
         && request.resource.data.owner == request.auth.uid
         && request.resource.data.keys().hasOnly(['owner', 'created', 'data'])
         && request.resource.data.data is string
