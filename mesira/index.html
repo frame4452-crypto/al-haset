@@ -513,22 +513,27 @@ function settings(first) {
   const s = store.get('settings', {}); let col = s.color || COLORS[0]; theme(col);
   const note = h('div', { 'aria-live': 'polite' });
   const sw = h('div', { class: 'sw' }, COLORS.map((c, i) => h('button', { style: 'background:' + c, 'aria-label': 'צבע ' + (i + 1), 'aria-pressed': String(c === col), onclick: e => { col = c; theme(c); sw.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.target))); } })));
-  app.replaceChildren(h('h1', {}, first ? 'הגדרה חד־פעמית' : 'הגדרות'), h('section', { class: 'card' },
+  const intro = first ? h('section', { class: 'card' }, h('h2', {}, 'איך זה עובד'),
+    h('p', {}, '1. מעלים את הקבצים לתיקייה בגוגל דרייב שלכם.'),
+    h('p', {}, '2. בדרייב: שיתוף ← "כל מי שיש לו את הקישור" ← העתקת הקישור.'),
+    h('p', {}, '3. מדביקים כאן, והלקוח מקבל דף הורדה יפה עם השם שלכם.'),
+    h('p', { class: 'mut' }, 'כשהלקוח מוריד הכול, מופיע ✓ ירוק ביום הצילום ביומן. הקבצים נשארים בדרייב שלכם.')) : null;
+  app.replaceChildren(...[h('h1', {}, first ? 'הגדרה חד־פעמית' : 'הגדרות'), intro, h('section', { class: 'card' },
     field('שם הסטודיו', 's-name', s.name, 'כך יופיע אצל הלקוח'),
     field('הוואטסאפ שלך', 's-phone', s.phone, '050-0000000', '(לא חובה) לקבלת אישור מהלקוח', { type: 'tel', dir: 'ltr' }),
     field('לוגו', 's-logo', s.logo, 'קישור לתמונה ב-Drive', '(לא חובה) התמונה צריכה להיות פתוחה לכל מי שיש לו קישור', { dir: 'ltr' }),
     h('label', {}, 'צבע'), sw,
     BUILT_IN_KEY ? null : field('מפתח גישה של Google', 's-key', s.key, 'AIza…', 'נשמר בדפדפן הזה ונכלל בקישורים ללקוחות, לכן חשוב להגביל אותו', { dir: 'ltr', spellcheck: 'false' }),
-    field('הכתובת שהלקוח מקבל', 's-site', s.site, 'https://name.github.io', '(לא חובה)', { dir: 'ltr', spellcheck: 'false' }),
-    field('כתובת השליח', 's-hook', s.hook, 'https://script.google.com/macros/s/…/exec', '(לא חובה) מעדכן את "ניהול חכם" לבד', { dir: 'ltr', spellcheck: 'false' }),
+    s.site ? field('הכתובת שהלקוח מקבל', 's-site', s.site, 'https://name.github.io', '(לא חובה)', { dir: 'ltr', spellcheck: 'false' }) : null,
+    s.hook ? field('כתובת השליח', 's-hook', s.hook, 'https://script.google.com/macros/s/…/exec', '(לא חובה) מעדכן את "ניהול חכם" לבד', { dir: 'ltr', spellcheck: 'false' }) : null,
     note, h('div', { class: 'row', style: 'margin-top:20px' },
       h('button', { class: 'pri', onclick: () => {
         const phone = val('s-phone').replace(/\D/g, '').replace(/^0/, '972'), logo = val('s-logo') ? parseDrive(val('s-logo')) : null, key = BUILT_IN_KEY ? '' : val('s-key');
         const bad = !val('s-name') ? 'חסר שם הסטודיו.' : val('s-logo') && !logo ? 'הקישור ללוגו לא נראה כמו קישור של Drive.' : !BUILT_IN_KEY && !/^AIza[\w-]{30,}$/.test(key) ? 'מפתח הגישה לא נראה שלם. הוא מתחיל ב-AIza.' : val('s-phone') && phone.length < 11 ? 'מספר הטלפון לא שלם.'   : val('s-site') && !SITE.test(val('s-site')) ? 'כתובת הלקוח צריכה להיות בצורה https://name.github.io' : val('s-hook') && !HOOK.test(val('s-hook')) ? 'כתובת השליח לא נראית שלמה. היא מסתיימת ב-/exec.' : '';
         if (bad) return note.replaceChildren(h('div', { class: 'note bad' }, bad));
-        if (!store.set('settings', { name: val('s-name'), phone: val('s-phone'), logo: val('s-logo'), color: col, key, hook: val('s-hook') || undefined, site: val('s-site') || undefined, tok: s.tok || rid(32) })) return note.replaceChildren(h('div', { class: 'note bad' }, 'הדפדפן לא מאפשר לשמור. בטלו גלישה בסתר ונסו שוב.'));
+        if (!store.set('settings', { name: val('s-name'), phone: val('s-phone'), logo: val('s-logo'), color: col, key, hook: (document.getElementById('s-hook') ? val('s-hook') : '') || undefined, site: (document.getElementById('s-site') ? val('s-site') : '') || undefined, tok: s.tok || rid(32) })) return note.replaceChildren(h('div', { class: 'note bad' }, 'הדפדפן לא מאפשר לשמור. בטלו גלישה בסתר ונסו שוב.'));
         pushed = true; pushSettings(); manage();
-      } }, 'שמירה'), first ? null : h('button', { onclick: manage }, 'ביטול'))));
+      } }, 'שמירה'), first ? null : h('button', { onclick: manage }, 'ביטול')))].filter(Boolean));
 }
 
 const dayOf = r => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(r || ''); return m ? `${+m[3]}.${+m[2]}.${m[1]}` : ''; };
