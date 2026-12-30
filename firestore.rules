@@ -1,0 +1,85 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /data/users/{uid}/{rest=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    match /msub/{uid} {
+      allow get: if request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['created', 'name', 'email'])
+        && request.resource.data.created == request.time;
+      allow update: if isAdmin()
+        || (request.auth != null && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'email']));
+      allow delete: if isAdmin();
+    }
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email == 'frame4452@gmail.com' && request.auth.token.email_verified == true;
+    }
+    function canDeliver() {
+      let p = /databases/$(database)/documents/msub/$(request.auth.uid);
+      return isAdmin() || (exists(p) && (
+        get(p).data.created + duration.value(30, 'd') > request.time
+        || get(p).data.get('until', timestamp.date(2000, 1, 1)) > request.time));
+    }
+    match /mesira/{id} {
+      allow get: if true;
+      allow list, delete: if request.auth != null && resource.data.owner == request.auth.uid;
+      allow create: if request.auth != null && canDeliver()
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.keys().hasOnly(['owner', 'created', 'data'])
+        && request.resource.data.data is string
+        && request.resource.data.data.size() < 5000;
+      match /visits/{v} {
+        allow read, delete: if request.auth != null
+          && get(/databases/$(database)/documents/mesira/$(id)).data.owner == request.auth.uid;
+        allow create: if exists(/databases/$(database)/documents/mesira/$(id))
+          && okVisit(request.resource.data) && request.resource.data.first == request.time;
+        allow update: if okVisit(request.resource.data)
+          && request.resource.data.first == resource.data.first;
+      }
+    }
+    function okVisit(d) {
+      return d.keys().hasOnly(['dev', 'state', 'total', 'n', 'got', 'clicks', 'first', 'last'])
+        && d.last == request.time
+        && d.dev in ['phone', 'computer']
+        && d.state in ['open', 'loading', 'paused', 'problem', 'done']
+        && d.total is int && d.n is int
+        && d.got is list && d.got.size() <= 5000
+        && d.clicks is list && d.clicks.size() <= 500;
+    }
+
+    // ===== producers (p/) and the supplier form (s/) =====
+    function signedIn() { return request.auth != null; }
+    function isMe(u) { return request.auth != null && request.auth.uid == u; }
+    // a producer's productions, and who joined them: readable by signed-in users, each writes only their own
+    match /pr/{uid} { allow read: if signedIn(); allow write: if isMe(uid); }
+    match /join/{uid} { allow read: if signedIn(); allow write: if isMe(uid); }
+    // encrypted day summaries, decisions, call sheets, supplier cards and requests: each writes only under their own id
+    match /rep/{uid}/r/{id} { allow read: if signedIn(); allow write: if isMe(uid); }
+    match /ok/{uid}/r/{id} { allow read: if signedIn(); allow write: if isMe(uid); }
+    match /cs/{uid}/r/{id} { allow read: if signedIn(); allow write: if isMe(uid); }
+    match /sup/{uid}/r/{id} { allow read: if signedIn(); allow write: if isMe(uid); }
+    match /req/{uid}/r/{id} { allow read: if signedIn(); allow write: if isMe(uid); }
+    // what the supplier form shows for a code: anyone may open one code, nobody may list them
+    match /pub/{code} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isMe(request.resource.data.owner);
+      allow update: if isMe(resource.data.owner) && isMe(request.resource.data.owner);
+      allow delete: if isMe(resource.data.owner);
+    }
+    // the supplier form writes here with no login; only the producer reads and deletes; nobody edits
+    match /inbox/{uid}/{kind}/{id} {
+      allow read, delete: if isMe(uid);
+      allow update: if false;
+      allow create: if kind in ['r', 'f']
+        && request.resource.data.keys().hasOnly(['at', 'ver', 'code', 'enc'])
+        && request.resource.data.code is string
+        && exists(/databases/$(database)/documents/pub/$(request.resource.data.code))
+        && get(/databases/$(database)/documents/pub/$(request.resource.data.code)).data.owner == uid;
+    }
+  }
+}
