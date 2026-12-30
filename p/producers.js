@@ -94,11 +94,13 @@
   async function openDocs(list, aadOf) {
     const out = {};
     await Promise.all(list.map(async d => {
-      const meta = Object.assign({}, d); delete meta.enc;
+      const meta = Object.assign({}, d); delete meta.enc; delete meta.fenc;
       if (!d.enc) { out[d.id] = Object.assign(meta, { _plain: true }); return; }
       const ck = aadOf(d) + '|' + d.enc.iv;
       let pl = dcache.get(ck); if (pl === undefined) { pl = await unseal(d.enc, aadOf(d)); if (pl) dcache.set(ck, pl); }
-      out[d.id] = Object.assign({}, pl || { _locked: true }, meta);
+      let fl = null;
+      if (d.fenc) { const fk = aadOf(d) + '|f|' + d.fenc.iv; fl = dcache.get(fk); if (fl === undefined) { fl = await unseal(d.fenc, aadOf(d) + '|f'); if (fl) dcache.set(fk, fl); } }
+      out[d.id] = Object.assign({}, pl || { _locked: true }, meta, fl && Array.isArray(fl.files) ? { files: fl.files } : {});
     }));
     return out;
   }
@@ -187,6 +189,7 @@ html.in-prod #app,html.in-prod #journalHost,html.in-prod #todayHost,html.in-prod
 .pv-day .pv-row>b{white-space:nowrap}
 .pv-dbar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:6px 0 4px;background:var(--line)}.pv-dbar i{display:block;height:100%;background:#B9C0CC}.pv-dbar i.x{background:${ACC}}
 #prodHost [hidden]{display:none!important}
+.pv-files{display:flex;flex-direction:column;gap:6px;margin:8px 0 2px}.pv-files a{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;padding:8px 12px;border-radius:12px;background:#EAF2FE;color:#1B4F9C;font-weight:600;text-decoration:none;overflow-wrap:anywhere}.pv-files a span{flex:none;font-size:13px;opacity:.8}
 .pl-sec{padding:0}.pl-h{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:none;padding:14px;font:inherit;color:inherit;text-align:start;min-height:52px;cursor:pointer}.pl-h b{font-size:16px}.pl-h span{color:var(--muted);font-size:14px;white-space:nowrap}
 .pl-b{padding:0 14px 14px}
 .pl-row{border:1px solid var(--line);border-radius:14px;padding:10px 10px 4px;margin-bottom:8px;background:var(--bg)}
@@ -423,7 +426,43 @@ html.space-choose body{overflow:hidden}
   }
   function repsForDay(k) { return Object.values(P.reps).filter(r => r.day === k); }
 
+  /* ---- file deliveries (מסירת קבצים) linked to a day: their links go to the producer, sealed, without touching the approval ---- */
+  P.mfiles = null; let mfBusy = null;
+  function loadFiles(force) {
+    if (!window.Mesira || typeof window.Mesira.list !== 'function') return Promise.resolve();
+    if (mfBusy && !force) return mfBusy;
+    mfBusy = (async () => {
+      try {
+        const d = await window.Mesira.list(!!force); const m = {};
+        ((d && d.list) || []).forEach(x => { if (!x.day || !x.sid) return; (m[x.day] = m[x.day] || []).push({ s: x.sid, u: new URL('m/#' + x.sid, location.href).href, t: x.project || x.client || 'קבצים', n: x.files || 0 }); });
+        P.mfiles = m;
+      } catch (e) { }
+      mfBusy = null; jRefresh();
+    })();
+    return mfBusy;
+  }
+  const filesFor = k => (P.mfiles && P.mfiles[k]) || [];
+  const filesHash = fl => { const t = fl.map(f => f.s).sort().join(','); let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+  const filesTxt = fl => fl.map(f => f.t + (f.n ? ' · ' + (f.n === 1 ? 'קובץ אחד' : f.n + ' קבצים') : '')).join(', ');
+  async function sealFiles(meta, fl, pub) {
+    meta.fenc = await seal({ files: fl.map(f => ({ u: f.u, t: f.t, n: f.n })) }, [{ u: meta.owner, pub }, { u: P.me, pub: K.pub }], repAad(meta) + '|f');
+    meta.fh = filesHash(fl); meta.fAt = Date.now();
+  }
+  async function sendFiles(rep) {
+    await loadFiles(true);
+    const fl = filesFor(rep.day); if (!fl.length) throw new Error('לא נמצאה מסירת קבצים שמקושרת ליום הזה.');
+    const pr = P.prOf[rep.owner]; if (!pr || !pr.pub) throw new Error('המפיק עוד לא פתח את האפליקציה. בקשו ממנו לפתוח אותה פעם אחת, ונסו שוב.');
+    const id = repId(rep.owner, rep.pid, rep.day);
+    const raw = (P.repRaw || []).find(x => x.id === id); if (!raw || !raw.enc) throw new Error('קודם שולחים את היום למפיק.');
+    const meta = Object.assign({}, raw); delete meta.id;
+    await sealFiles(meta, fl, pr.pub);
+    await P.db.doc('rep/' + P.me + '/r/' + id).set(meta);
+  }
+  window.addEventListener('mesira-closed', () => loadFiles(true));
+  window.addEventListener('mesira-got', () => loadFiles(false));
+
   async function sendDay(k, owner, pid) {
+    try { await Promise.race([loadFiles(true), new Promise(ok => setTimeout(ok, 4000))]); } catch (x) { }
     const api = window.__jApi; const e = api && api.getDays()[k];
     if (!e) throw new Error('save-first');
     const pr = P.prOf[owner];
@@ -431,6 +470,7 @@ html.space-choose body{overflow:hidden}
     const r = build(k, e, owner, pid);
     const meta = { owner, pid, day: k, crew: P.me, ver: rid(), sentAt: Date.now() };
     meta.enc = await seal(r, [{ u: owner, pub: pr.pub }, { u: P.me, pub: K.pub }], repAad(meta));
+    const fl = filesFor(k); if (fl.length) await sealFiles(meta, fl, pr.pub);
     await P.db.doc('rep/' + P.me + '/r/' + repId(owner, pid, k)).set(meta);
     // remember the production last used for this client
     try { const m = JSON.parse(localStorage.getItem('prodByClient') || '{}'); m[(e.client || '').trim()] = owner + '|' + pid; localStorage.setItem('prodByClient', JSON.stringify(m)); } catch (x) { }
@@ -522,7 +562,7 @@ html.space-choose body{overflow:hidden}
       c.appendChild(b);
     });
   }
-  function onOpen(k, root) { jRoot = root; jKey = k; ensureJCss(root); renderCard(); }
+  function onOpen(k, root) { jRoot = root; jKey = k; ensureJCss(root); renderCard(); loadFiles(true); }
   function jRefresh() {
     if (!jRoot) return;
     try { decorate(jRoot, window.__jApi ? window.__jApi.getDays() : {}); } catch (e) { }
@@ -572,12 +612,16 @@ html.space-choose body{overflow:hidden}
         if (d.s === 'chg') h += '<div class="pmu">שיניתם את היום אחרי השליחה. המפיק עוד רואה את הגרסה הקודמת.</div>';
         if (d.s === 'fix') h += '<div class="pmu">מתקנים את היום ולוחצים "שמירה". אחר כך פותחים אותו שוב ושולחים את הגרסה המעודכנת.</div>';
         if (d.s === 'chg') h += '<button type="button" class="pbtn" data-pj="resend">שליחת הגרסה המעודכנת</button>';
+        const fl = filesFor(jKey);
+        if (fl.length && d.rep.fh !== filesHash(fl)) h += '<div class="pmu" style="margin-top:6px">📁 יש מסירת קבצים ליום הזה (' + esc(filesTxt(fl)) + '), והמפיק עוד לא קיבל אותה.</div><button type="button" class="pbtn" data-pj="files">📁 שליחת הקבצים למפיק</button>';
+        else if (fl.length && d.rep.fh) h += '<div class="pmu" style="margin-top:6px">📁 קישור הקבצים נשלח למפיק: ' + esc(filesTxt(fl)) + '</div>';
         h += '<button type="button" class="pbtn sec" data-pj="unsend">ביטול השליחה</button>';
       } else if (!e) {
         h += '<div class="pmu">קודם שומרים את היום, ואז אפשר לשלוח אותו למפיק.</div>';
       } else {
         const g = guessProd(e);
         h += '<select id="pjSel" aria-label="לאיזו הפקה לשלוח">' + (g ? '' : '<option value="">בחרו הפקה…</option>') + list.map(x => '<option value="' + esc(x.owner + '|' + x.pid) + '"' + (g && g.owner === x.owner && g.pid === x.pid ? ' selected' : '') + '>' + esc(x.p.name + (x.p.company ? ' · ' + x.p.company : '')) + '</option>').join('') + '</select>' +
+          (filesFor(jKey).length ? '<div class="pmu">📁 קישור הקבצים (' + esc(filesTxt(filesFor(jKey))) + ') יישלח למפיק יחד עם היום.</div>' : '') +
           '<button type="button" class="pbtn" data-pj="send">שליחת סיכום היום למפיק</button>' +
           '<div class="pmu">🔒 נשלח מוצפן, ורק המפיק של ההפקה יכול לפתוח: שעות, תפקיד ופירוט התשלום. ההערות לעצמכם לא נשלחות.</div>';
       }
@@ -597,6 +641,7 @@ html.space-choose body{overflow:hidden}
         const v = selV; if (!v) throw new Error('בחרו לאיזו הפקה לשלוח');
         const [o, p] = v.split('|'); await sendDay(jKey, o, p); toastJ('נשלח למפיק ✓');
       } else if (a === 'resend') { const d = dayState(jKey, e); if (d) { await sendDay(jKey, d.rep.owner, d.rep.pid); toastJ('העדכון נשלח למפיק'); } }
+      else if (a === 'files') { const d = dayState(jKey, e); if (d) { await sendFiles(d.rep); toastJ('הקבצים נשלחו למפיק ✓'); } }
       else if (a === 'unsend') { const d = dayState(jKey, e); if (d) { await unsendDay(d.rep); toastJ('השליחה בוטלה'); } }
     } catch (err) { cardMsg = err && err.message === 'save-first' ? 'קודם שומרים את היום.' : (err && err.message && /[א-ת]/.test(err.message) ? err.message : 'לא הצלחנו לשמור. בדקו חיבור ונסו שוב.'); }
     cardBusy = false; renderCard();
@@ -678,6 +723,7 @@ html.space-choose body{overflow:hidden}
     let h = '<div class="pv-rep ' + s + '"><button class="top" data-pv="open" data-id="' + esc(id) + '" aria-expanded="' + open + '"><div><div class="who">' + who + '</div><div class="pv-mu">' + esc(sub.filter(Boolean).join(' · ')) + '</div>' +
       '<div class="pv-mu">' + (r.cancelled ? 'יום שבוטל' : esc([r.start && r.end ? r.start + '–' + r.end : '', r.mins ? fmtH(r.mins) : '', r.client || r.project, r.place].filter(Boolean).join(' · '))) + '</div></div>' +
       '<div style="text-align:left"><div class="amt">' + money(r.total) + '</div><span class="pv-pill ' + s + '">' + STATE_TXT[s] + '</span></div></button>';
+    if (r.files && r.files.length) h += '<div class="pv-files">' + r.files.map(f => '<a href="' + esc(/^https?:\/\//.test(f.u) ? f.u : '#') + '" target="_blank" rel="noopener" data-fseen="' + esc(r.crew + '|' + r.pid + '|' + r.day + '|' + (r.fh || '')) + '">📁 ' + esc(f.t || 'קבצים') + (f.n ? ' · ' + (f.n === 1 ? 'קובץ אחד' : f.n + ' קבצים') : '') + '<span>פתיחה ←</span></a>').join('') + '</div>';
     if (ok && ok.note && (s === 'fix' || s === 'ok')) h += '<div class="pv-note' + (s === 'fix' ? ' fix' : '') + '"><b>' + (asProducer ? 'כתבת:' : 'המפיק:') + '</b> ' + esc(ok.note) + '</div>';
     if (asProducer && ok && ok.ver !== r.ver) h += '<div class="pv-note">איש הצוות עדכן את היום אחרי ההחלטה הקודמת שלך.</div>';
     if (open) {
@@ -704,6 +750,17 @@ html.space-choose body{overflow:hidden}
   /* producer: shared helpers for the home and the production screens */
   const pOk = r => P.myOks[okId(r.crew, r.pid, r.day)] || null;
   const pSt = r => { const o = pOk(r); return o && o.ver === r.ver ? (o.status === 'ok' ? 'ok' : 'fix') : 'wait'; };
+  function fSeen() { try { return JSON.parse(localStorage.getItem('filesSeen') || '{}'); } catch (e) { return {}; } }
+  function homeFiles() {
+    const seen = fSeen(), lim = Date.now() - 30 * 864e5;
+    const list = allMyReps().filter(r => r.files && r.files.length && (r.fAt || 0) > lim && !seen[r.crew + '|' + r.pid + '|' + r.day + '|' + (r.fh || '')]).sort((a, b) => (b.fAt || 0) - (a.fAt || 0));
+    if (!list.length) return '';
+    return '<div class="pv-card" style="border-color:#2F80ED55"><h3 style="margin-bottom:6px">📁 קבצים חדשים מהצוות</h3>' + list.slice(0, 8).map(r => {
+      const p = P.pr && P.pr.prods && P.pr.prods[r.pid], d = dayLabel(r.day);
+      return '<div class="pv-mu" style="margin-top:8px">' + esc((r.crewName || crewName(r.crew)) + ' · ' + (p ? p.name : '') + ' · ' + d.wd + ' ' + d.greg) + '</div><div class="pv-files">' + r.files.map(f => '<a href="' + esc(/^https?:\/\//.test(f.u) ? f.u : '#') + '" target="_blank" rel="noopener" data-fseen="' + esc(r.crew + '|' + r.pid + '|' + r.day + '|' + (r.fh || '')) + '">📁 ' + esc(f.t || 'קבצים') + (f.n ? ' · ' + (f.n === 1 ? 'קובץ אחד' : f.n + ' קבצים') : '') + '<span>פתיחה ←</span></a>').join('') + '</div>';
+    }).join('') + '</div>';
+  }
+  document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[data-fseen]'); if (!a) return; const m = fSeen(); m[a.dataset.fseen] = Date.now(); try { localStorage.setItem('filesSeen', JSON.stringify(m)); } catch (x) { } setTimeout(soon, 400); }, true);
   function allMyReps() { const out = []; Object.keys(P.crewReps).forEach(cid => Object.values(P.crewReps[cid] || {}).forEach(r => { if (r.owner === P.me) out.push(r); })); return out; }
   function prodStats() {
     const st = {};
@@ -745,7 +802,7 @@ html.space-choose body{overflow:hidden}
     if (P.home === 'sups') return h + supDir();
     h += '<div class="pv-row" style="margin-bottom:10px"><h2>ההפקות שלי</h2><button class="pv-btn pri" data-pv="new">+ הפקה חדשה</button></div>';
     if (all.length > 1) h += '<input id="pvSearch" type="search" placeholder="🔍 חיפוש הפקה, חברה או איש צוות" autocomplete="off" style="margin-bottom:12px" value="' + esc(P.q || '') + '">';
-    h += homeTodo() + homeDocAlerts();
+    h += homeTodo() + homeDocAlerts() + homeFiles();
     if (!safeLogo(P.pr && P.pr.logo)) h += '<div class="pv-card sp-cta pv-row"><div><h3>הלוגו שלכם באפליקציה</h3><div class="pv-mu">הלוגו יופיע אצלכם למעלה, ואצל כל ספק שמצטרף להפקה שלכם.</div></div><label class="pv-btn pri" style="margin:0;flex:none">העלאת לוגו<input type="file" accept="image/*" data-logo="all" hidden></label></div>';
     // inbox across all productions
     h += '<div class="pv-hero" style="padding:16px 18px"><div class="pv-row"><div><p>ממתין לאישור בכל ההפקות</p><h2>' + (totW ? money(totS) : 'הכל מטופל ✓') + '</h2></div>' + (totW ? '<b style="font-size:28px;font-family:var(--font-display,Rubik,sans-serif)">' + totW + '<span style="font-size:14px;font-weight:600"> ימים</span></b>' : '') + '</div></div>';
