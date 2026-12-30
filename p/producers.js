@@ -14,6 +14,7 @@
   'use strict';
   const ACC = '#E8542F', ACC2 = '#C8234E';
   const FB = !!window.AL_P; // the producer page of "על הסט" (Firebase), not the Claude test copy
+  const FBC = !!window.AL_C; // the crew side inside the main "על הסט" app (Firebase)
   const P = {
     db: null, user: null, me: null, ready: false,
     pr: null, join: null, prOf: {}, reps: {}, oks: {},
@@ -253,7 +254,7 @@ html.space-choose body{overflow:hidden}
 `; document.head.appendChild(st);
 
   /* ---------- two spaces: crew (journal, business, productions) and producer ---------- */
-  function getSpace() { if (FB) return 'prod'; try { return localStorage.getItem('space') || ''; } catch (e) { return P.space || ''; } }
+  function getSpace() { if (FB) return 'prod'; if (FBC) return 'crew'; try { return localStorage.getItem('space') || ''; } catch (e) { return P.space || ''; } }
   function setSpace(v) { P.space = v; try { localStorage.setItem('space', v); } catch (e) { } applySpace(true); }
   function applySpace(switched) {
     const sp = getSpace(), R = document.documentElement;
@@ -276,7 +277,7 @@ html.space-choose body{overflow:hidden}
   function showProd(on) {
     document.documentElement.classList.toggle('in-prod', on);
     if (on) document.querySelectorAll('#switcher [data-app]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.app === 'prod')));
-    if (on) { try { localStorage.setItem('lastApp', 'prod'); } catch (e) { } window.scrollTo(0, 0); render(); }
+    if (on) { if (!FBC) { try { localStorage.setItem('lastApp', 'prod'); } catch (e) { } } window.scrollTo(0, 0); render(); }
   }
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('#switcher [data-app]'); if (!b) return;
@@ -536,7 +537,8 @@ html.space-choose body{overflow:hidden}
     const sheet = root.getElementById('sheet'); if (!sheet) return;
     const fa = root.activeElement; if (fa && fa.closest && fa.closest('#pcard') && /INPUT|SELECT/.test(fa.tagName) && !cardBusy) return;
     let card = root.getElementById('pcard');
-    if (!card) { card = document.createElement('div'); card.id = 'pcard'; card.className = 'pcard'; const anchor = root.getElementById('pdfBtn'); sheet.insertBefore(card, anchor); }
+    if (!card) { card = document.createElement('div'); card.id = 'pcard'; card.className = 'pcard'; const anchor = root.getElementById('pdfBtn'); const g = anchor ? (anchor.closest('.grp') || anchor) : null;
+      if (g && g.parentNode) g.parentNode.insertBefore(card, g); else sheet.appendChild(card); }
     if (P.ready === 'none') { card.innerHTML = '<div class="pmu">שליחה למפיק זמינה רק כשמחוברים.</div>'; return; }
     if (P.ready === 'nokey') { card.innerHTML = '<div class="pmu">מפתח ההצפנה לא נטען. בדקו חיבור ורעננו את הדף.</div>'; return; }
     if (!P.ready) { card.innerHTML = '<div class="pmu">טוען הפקות…</div>'; return; }
@@ -617,8 +619,8 @@ html.space-choose body{overflow:hidden}
     const myLogo = P.pr && safeLogo(P.pr.logo);
     let h = sp === 'prod' ? '<div class="sp-top"><div class="sp-brand">' + (myLogo ? logoImg(myLogo, 'big') : '') + '<div><b>' + esc(myLogo && P.pr.name ? P.pr.name : 'על הסט') + '</b><span>' + (myLogo ? 'על הסט · מרחב מפיק' : 'מרחב מפיק') + '</span></div></div>' + (FB ? '<a class="toprole" href="../" aria-label="מעבר לאפליקציית איש הצוות">איש צוות <span aria-hidden="true">⇄</span></a>' : '<button class="pv-btn ghost" data-sw="crew">למרחב איש צוות ⇄</button>') + '</div>' : '';
     h += P.tab === 'prod' ? prodView() : crewView();
-    if (sp !== 'prod' && !P.supEdit) h += '<button class="pv-btn ghost" style="width:100%;margin-top:8px" data-sw="prod">יש לך גם הפקות משלך? מעבר למרחב המפיק ⇄</button>';
-    h += '<div class="pv-lab">🔒 גרסת ניסוי של "על הסט" עם שיתוף מפיקים. היומן והעסק שלכם פרטיים. סיכומי הימים והערות המפיק מוצפנים, ורק איש הצוות והמפיק של אותה הפקה יכולים לפתוח אותם. אנשים אחרים רואים רק שנשלח יום, בלי שעות, בלי סכומים ובלי שמות לקוחות.</div>';
+    if (sp !== 'prod' && !P.supEdit) h += FBC ? '<a class="pv-btn ghost" style="width:100%;margin-top:8px;display:block;text-align:center;text-decoration:none" href="p/">יש לך גם הפקות משלך? מעבר למרחב המפיק ⇄</a>' : '<button class="pv-btn ghost" style="width:100%;margin-top:8px" data-sw="prod">יש לך גם הפקות משלך? מעבר למרחב המפיק ⇄</button>';
+    h += '<div class="pv-lab">🔒 ' + ((FB || FBC) ? '' : 'גרסת ניסוי של "על הסט" עם שיתוף מפיקים. ') + 'היומן והעסק שלכם פרטיים. סיכומי הימים והערות המפיק מוצפנים, ורק איש הצוות והמפיק של אותה הפקה יכולים לפתוח אותם. אנשים אחרים רואים רק שנשלח יום, בלי שעות, בלי סכומים ובלי שמות לקוחות.</div>';
     H.innerHTML = h;
     applySearch();
     if (P.qs && $('pvSearchS')) { const q = P.qs.trim().toLowerCase(); document.querySelectorAll('#prodHost .sd-item').forEach(x => { x.hidden = !!q && !x.dataset.q.includes(q); }); }
@@ -1708,8 +1710,8 @@ html.space-choose body{overflow:hidden}
      req/{producer}/r/{crew} — "please fill / update your supplier card" (no personal data in it) */
   const APP_URL = 'https://claude.ai/artifact/EvpaxaZgW1LUAKUDt6hN4M';
   P.reqs = {}; P.reqIn = {}; P.invite = null; P.inviteFrom = null; P.sendOpen = false; P.allPr = null; P.prQ = '';
-  const invLink = code => FB ? new URL('../s/', location.href).href + '#' + code : APP_URL + '#sup-' + code;
-  (function readInvite() { const m = /^#sup-([A-Z0-9]{6})$/i.exec(location.hash || ''); if (!m) return; P.invite = m[1].toUpperCase();
+  const invLink = code => (FB || FBC) ? new URL(FB ? '../s/' : 's/', location.href).href + '#' + code : APP_URL + '#sup-' + code;
+  (function readInvite() { if (FB || FBC) return; const m = /^#sup-([A-Z0-9]{6})$/i.exec(location.hash || ''); if (!m) return; P.invite = m[1].toUpperCase();
     try { localStorage.setItem('space', 'crew'); } catch (e) { } P.space = 'crew'; document.documentElement.classList.add('invite', 'in-prod'); })();
   async function loadInvite() {
     if (!P.invite) return;
