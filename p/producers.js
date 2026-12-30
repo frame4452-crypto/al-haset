@@ -531,7 +531,7 @@ html.space-choose body{overflow:hidden}
     if (cl) { const h = list.find(x => [x.p.name, x.p.company].some(n => n && (n.includes(cl) || cl.includes(n)))); if (h) return h; }
     return list.length === 1 ? list[0] : null;
   }
-  let cardMsg = '', cardBusy = false;
+  let cardMsg = '', cardBusy = false, cardCode = '';
   function renderCard() {
     const root = jRoot; if (!root || !jKey) return;
     const sheet = root.getElementById('sheet'); if (!sheet) return;
@@ -552,7 +552,7 @@ html.space-choose body{overflow:hidden}
     let h = pre + '<div class="ph"><b>📤 שליחה למפיק</b>' + (d ? '<span class="pst ' + d.s + '">' + STATE_TXT[d.s] + '</span>' : '') + '</div>';
     if (!list.length && !d) {
       h += '<div class="pmu">המפיק נתן לכם קוד הפקה? הצטרפו פעם אחת, ותוכלו לשלוח לו את סיכום היום לאישור.</div>' +
-        '<input class="code" id="pjCode" maxlength="8" placeholder="קוד הפקה" autocomplete="off">' +
+        '<input class="code" id="pjCode" maxlength="8" placeholder="קוד הפקה" autocomplete="off" value="' + esc(cardCode) + '">' +
         '<button type="button" class="pbtn" data-pj="join">הצטרפות להפקה</button>';
     } else {
       if (d) {
@@ -582,11 +582,12 @@ html.space-choose body{overflow:hidden}
   async function cardAct(a) {
     const root = jRoot; if (!root || cardBusy) return; cardMsg = '';
     const api = window.__jApi, e = api && api.getDays()[jKey];
-    cardBusy = true; renderCard();
+    const codeV = (root.getElementById('pjCode') || {}).value || '', selV = (root.getElementById('pjSel') || {}).value || '';
+    cardCode = codeV; cardBusy = true; renderCard();
     try {
-      if (a === 'join') { await joinByCode(root.getElementById('pjCode').value); cardMsg = ''; }
+      if (a === 'join') { await joinByCode(codeV); cardMsg = ''; cardCode = ''; }
       else if (a === 'send') {
-        const v = (root.getElementById('pjSel') || {}).value; if (!v) throw new Error('בחרו לאיזו הפקה לשלוח');
+        const v = selV; if (!v) throw new Error('בחרו לאיזו הפקה לשלוח');
         const [o, p] = v.split('|'); await sendDay(jKey, o, p); toastJ('נשלח למפיק ✓');
       } else if (a === 'resend') { const d = dayState(jKey, e); if (d) { await sendDay(jKey, d.rep.owner, d.rep.pid); toastJ('העדכון נשלח למפיק'); } }
       else if (a === 'unsend') { const d = dayState(jKey, e); if (d) { await unsendDay(d.rep); toastJ('השליחה בוטלה'); } }
