@@ -238,6 +238,7 @@ html.invite #setupWiz,html.invite #spaceChooser{display:none!important}
 .rq-pr{padding:8px 0;border-bottom:1px solid var(--line)}.rq-pr:last-of-type{border-bottom:0}
 .rq-btns{margin:8px 0 2px}
 html.space-choose body{overflow:hidden}
+.toprole{flex:none;height:38px;display:inline-flex;align-items:center;gap:4px;padding:0 12px;border-radius:13px;background:#FFF1EA;color:#C8234E;font-weight:700;font-size:14px;text-decoration:none;white-space:nowrap;box-shadow:0 1px 3px rgba(15,23,42,.08)}
 .sp-top{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0 12px}
 .sp-top b{font-family:var(--font-display,'Rubik',sans-serif);font-size:22px;color:${ACC2}}.sp-top span{display:block;color:var(--muted);font-size:13px;font-weight:600}
 #spaceChooser{position:fixed;inset:0;z-index:200;overflow:auto;direction:rtl;background:linear-gradient(160deg,#F7941D 0%,${ACC} 50%,${ACC2} 100%);color:#fff;font-family:var(--font-body,'Assistant',system-ui,sans-serif)}
@@ -614,7 +615,7 @@ html.space-choose body{overflow:hidden}
     const sp = getSpace(); P.tab = sp === 'prod' ? 'prod' : 'crew';
     if (sp !== 'prod') document.querySelectorAll('#switcher [data-app]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.app === 'prod')));
     const myLogo = P.pr && safeLogo(P.pr.logo);
-    let h = sp === 'prod' ? '<div class="sp-top"><div class="sp-brand">' + (myLogo ? logoImg(myLogo, 'big') : '') + '<div><b>' + esc(myLogo && P.pr.name ? P.pr.name : 'על הסט') + '</b><span>' + (myLogo ? 'על הסט · מרחב מפיק' : 'מרחב מפיק') + '</span></div></div>' + (FB ? '<a class="pv-btn ghost" style="text-decoration:none" href="../">לאפליקציית איש הצוות ⇄</a>' : '<button class="pv-btn ghost" data-sw="crew">למרחב איש צוות ⇄</button>') + '</div>' : '';
+    let h = sp === 'prod' ? '<div class="sp-top"><div class="sp-brand">' + (myLogo ? logoImg(myLogo, 'big') : '') + '<div><b>' + esc(myLogo && P.pr.name ? P.pr.name : 'על הסט') + '</b><span>' + (myLogo ? 'על הסט · מרחב מפיק' : 'מרחב מפיק') + '</span></div></div>' + (FB ? '<a class="toprole" href="../" aria-label="מעבר לאפליקציית איש הצוות">איש צוות <span aria-hidden="true">⇄</span></a>' : '<button class="pv-btn ghost" data-sw="crew">למרחב איש צוות ⇄</button>') + '</div>' : '';
     h += P.tab === 'prod' ? prodView() : crewView();
     if (sp !== 'prod' && !P.supEdit) h += '<button class="pv-btn ghost" style="width:100%;margin-top:8px" data-sw="prod">יש לך גם הפקות משלך? מעבר למרחב המפיק ⇄</button>';
     h += '<div class="pv-lab">🔒 גרסת ניסוי של "על הסט" עם שיתוף מפיקים. היומן והעסק שלכם פרטיים. סיכומי הימים והערות המפיק מוצפנים, ורק איש הצוות והמפיק של אותה הפקה יכולים לפתוח אותם. אנשים אחרים רואים רק שנשלח יום, בלי שעות, בלי סכומים ובלי שמות לקוחות.</div>';
