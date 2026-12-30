@@ -294,6 +294,12 @@ html.space-choose body{overflow:hidden}
   const docs = s => (s && s.docs || []).map(d => Object.assign({ id: d.id }, d.data()));
   let rT = 0; function soon() { clearTimeout(rT); rT = setTimeout(() => { render(); jRefresh(); }, 60); }
 
+  (function readJoin() {
+    if (!FBC) return; const m = /^#join=([A-Za-z0-9]{6})$/.exec(location.hash || ''); if (!m) return;
+    P.preCode = m[1].toUpperCase(); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { }
+    let n = 0; const go = () => { const sw = document.getElementById('switcher'); if (sw && !sw.hidden) showProd(true); else if (n++ < 400) setTimeout(go, 300); };
+    setTimeout(go, 600);
+  })();
   async function init() {
     const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]);
     if (!db || !user) { P.ready = 'none'; render(); return; }
@@ -453,6 +459,7 @@ html.space-choose body{overflow:hidden}
     const list = (cur.list || []).filter(x => !(x.owner === hit.owner && x.pid === hit.pid));
     list.push({ owner: hit.owner, pid: hit.pid, at: Date.now() });
     await P.db.doc('join/' + P.me).set({ name: (name || cur.name || P.profName || '').trim(), list, pub: K.pub });
+    P.preCode = '';
     return hit;
   }
   async function leaveProd(owner, pid) {
@@ -641,7 +648,7 @@ html.space-choose body{overflow:hidden}
       h += '<div class="pv-card pv-row"><div class="sp-brand">' + (lg ? logoImg(lg) : '') + '<div><b>רשום/ה כספק אצל ' + esc((pr && pr.name) || 'מפיק') + '</b><div class="pv-mu">🔒 כרטיס הספק שלך משותף איתו גם בלי הפקה</div></div></div><button class="pv-btn ghost" data-pv="leave" data-o="' + esc(x.owner) + '" data-p="' + SUPL + '">יציאה</button></div>'; });
     h += '<div class="pv-card"><h3>' + (list.length ? 'הצטרפות להפקה נוספת' : 'הצטרפות להפקה') + '</h3>' +
       '<label>השם שהמפיק יראה<input id="pvName" value="' + esc(myName()) + '" placeholder="למשל: יעקב · סאונד" autocomplete="name"></label>' +
-      '<label>קוד הפקה או קוד ספקים<input id="pvCode" class="code" maxlength="8" placeholder="ABC123" autocomplete="off"></label>' +
+      '<label>קוד הפקה או קוד ספקים<input id="pvCode" class="code" maxlength="8" placeholder="ABC123" autocomplete="off" value="' + esc(P.preCode || '') + '"></label>' +
       '<button class="pv-btn pri" data-pv="join" style="width:100%"' + (P.busy ? ' disabled' : '') + '>הצטרפות</button><div class="pv-err">' + esc(P.msg) + '</div></div>';
     if (list.length > 1) h += '<input id="pvSearchC" type="search" placeholder="🔍 חיפוש הפקה, חברה או מפיק" autocomplete="off" style="margin-bottom:12px" value="' + esc(P.qc || '') + '">';
     list.forEach(x => {
@@ -779,11 +786,11 @@ html.space-choose body{overflow:hidden}
     let wN = 0, wS = 0, oS = 0, oN = 0; const crewSet = new Set();
     reps.forEach(r => { crewSet.add(r.crew); const s = stOf(r); if (s === 'wait') { wN++; wS += r.total; } else if (s === 'ok') { oN++; oS += r.total; } });
     const joined = Object.values(P.crew).filter(c => (c.list || []).some(x => x.owner === P.me && x.pid === P.sel)).length;
-    const share = 'הצטרפו להפקה "' + p.name + '" באפליקציית על הסט.\nקוד ההפקה: ' + p.code;
+    const share = joinMsg('הצטרפו להפקה "' + p.name + '" באפליקציית על הסט.', 'קוד ההפקה', p.code);
     if (p.archived) h += '<div class="pv-card pv-row"><div><b>ההפקה סגורה</b><div class="pv-mu">הצוות לא יכול להצטרף או לשלוח ימים חדשים.</div></div><button class="pv-btn" data-pv="reopen">פתיחה מחדש</button></div>';
     const pl = logoOf(P.me, P.sel);
     h += '<div class="pv-hero"><div class="pv-row"><div><h2>' + esc(p.name) + '</h2><p>' + esc(p.company || '') + '</p></div>' + (pl ? logoImg(pl, 'big') : '') + '</div>' + (p.archived ? '</div>' : '') + (p.archived ? '' :
-      '<div class="pv-code"><span>קוד לצוות</span><b>' + esc(p.code) + '</b><button class="pv-w" data-pv="copy" data-t="' + esc(share) + '">העתקה</button><a href="https://wa.me/?text=' + encodeURIComponent(share) + '" target="_blank" rel="noopener">וואטסאפ</a></div></div>');
+      '<div class="pv-code"><span>קוד לצוות</span><b>' + esc(p.code) + '</b><button class="pv-w" data-pv="copy" data-t="' + esc(p.code) + '" data-m="הקוד הועתק">העתקת הקוד</button><button class="pv-w" data-pv="copy" data-t="' + esc(share) + '" data-m="ההודעה הועתקה">העתקת הודעה</button><a href="https://wa.me/?text=' + encodeURIComponent(share) + '" target="_blank" rel="noopener">וואטסאפ</a></div></div>');
     h += '<div class="sp-plogo">' + (safeLogo(p.logo) ? '<span class="pv-mu">לוגו מיוחד להפקה הזו</span><label class="pv-btn ghost" style="margin:0">החלפה<input type="file" accept="image/*" data-logo="' + esc(P.sel) + '" hidden></label><button class="pv-btn ghost" data-logorm="' + esc(P.sel) + '">חזרה ללוגו הכללי</button>'
       : '<label class="pv-btn ghost" style="margin:0">' + (pl ? 'לוגו אחר להפקה הזו' : '+ לוגו להפקה') + '<input type="file" accept="image/*" data-logo="' + esc(P.sel) + '" hidden></label>') + '</div>';
     h += mainSeg();
@@ -927,7 +934,7 @@ html.space-choose body{overflow:hidden}
         if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'לחצו שוב לסגירה. הצוות לא יוכל להצטרף או לשלוח'; break; }
         const id = P.sel; await run(() => savePr(n => { if (n.prods[id]) n.prods[id].archived = true; }), 'ההפקה נסגרה ועברה להפקות הסגורות'); P.sel = null; render(); break;
       }
-      case 'copy': try { await navigator.clipboard.writeText(b.dataset.t); mainToast('הועתק'); } catch (x) { mainToast('ההעתקה לא הצליחה'); } break;
+      case 'copy': try { await navigator.clipboard.writeText(b.dataset.t); mainToast(b.dataset.m || 'הועתק'); } catch (x) { mainToast('ההעתקה לא הצליחה'); } break;
       case 'copySum': {
         const p = P.pr.prods[P.sel]; const lines = ['סיכום הפקה: ' + p.name];
         const by = {}; Object.values(P.crewReps).forEach(m => Object.values(m).forEach(r => { if (r.pid !== P.sel) return; const o = P.myOks[okId(r.crew, r.pid, r.day)]; const ok = o && o.ver === r.ver && o.status === 'ok'; const x = by[r.crew] = by[r.crew] || { name: r.crewName || crewName(r.crew), ok: 0, wait: 0, n: 0 }; x.n++; if (ok) x.ok += r.total; else x.wait += r.total; }));
@@ -1489,9 +1496,9 @@ html.space-choose body{overflow:hidden}
   }
   function supDir() {
     const ids = Object.keys(P.crew).concat(manualIds()), code = P.pr && P.pr.supCode;
-    const share = 'הצטרפו לרשימת הספקים של ' + ((P.pr && P.pr.name) || 'ההפקה') + ' באפליקציית על הסט, ומלאו כרטיס ספק פעם אחת.\nקוד ספקים: ' + (code || '');
+    const share = joinMsg('הצטרפו לרשימת הספקים של ' + ((P.pr && P.pr.name) || 'ההפקה') + ' באפליקציית על הסט, ומלאו כרטיס ספק פעם אחת.', 'קוד ספקים', code || '');
     let h = '<div class="pv-hero"><h2>הספקים שלי</h2><p>כל מי שהצטרף לאחת ההפקות שלך, או לרשימת הספקים שלך, עם כרטיס הספק שלו. בלי טפסים ובלי לרדוף אחרי מסמכים.</p>' +
-      (code ? '<div class="pv-code"><span>קוד ספקים</span><b>' + esc(code) + '</b><button class="pv-w" data-pv="copy" data-t="' + esc(share) + '">העתקה</button><a href="https://wa.me/?text=' + encodeURIComponent(share) + '" target="_blank" rel="noopener">וואטסאפ</a></div>'
+      (code ? '<div class="pv-code"><span>קוד ספקים</span><b>' + esc(code) + '</b><button class="pv-w" data-pv="copy" data-t="' + esc(code) + '" data-m="הקוד הועתק">העתקת הקוד</button><button class="pv-w" data-pv="copy" data-t="' + esc(share) + '" data-m="ההודעה הועתקה">העתקת הודעה</button><a href="https://wa.me/?text=' + encodeURIComponent(share) + '" target="_blank" rel="noopener">וואטסאפ</a></div>'
         : '<div class="pv-code"><button class="pv-w" data-sd="mkcode">יצירת קוד הזמנה לספקים</button></div>') + '</div>';
     if (code) { const inv = 'היי, אשמח שתמלא/י כרטיס ספק אצל ' + ((P.pr && P.pr.name) || 'ההפקה') + ' באפליקציית על הסט. ממלאים פעם אחת, והכל מוצפן:\n' + invLink(code);
       h += '<div class="pv-card"><h3 style="margin-bottom:4px">קישור למילוי פרטים</h3><div class="pv-mu" style="margin-bottom:8px">לשלוח גם למי שעוד לא באפליקציה. הקישור פותח ישר את כרטיס הספק, ואחרי המילוי הוא מגיע אליך.</div>' +
@@ -1711,6 +1718,8 @@ html.space-choose body{overflow:hidden}
      req/{producer}/r/{crew} — "please fill / update your supplier card" (no personal data in it) */
   const APP_URL = 'https://claude.ai/artifact/EvpaxaZgW1LUAKUDt6hN4M';
   P.reqs = {}; P.reqIn = {}; P.invite = null; P.inviteFrom = null; P.sendOpen = false; P.allPr = null; P.prQ = '';
+  const joinLink = code => (FB || FBC) ? new URL(FB ? '../' : './', location.href).href.split('#')[0] + '#join=' + code : '';
+  const joinMsg = (head, label, code) => head + (joinLink(code) ? '\nלהצטרפות בלחיצה אחת:\n' + joinLink(code) : '') + '\n\n' + label + ':\n' + code;
   const invLink = code => (FB || FBC) ? new URL(FB ? '../s/' : 's/', location.href).href + '#' + code : APP_URL + '#sup-' + code;
   (function readInvite() { if (FB || FBC) return; const m = /^#sup-([A-Z0-9]{6})$/i.exec(location.hash || ''); if (!m) return; P.invite = m[1].toUpperCase();
     try { localStorage.setItem('space', 'crew'); } catch (e) { } P.space = 'crew'; document.documentElement.classList.add('invite', 'in-prod'); })();
