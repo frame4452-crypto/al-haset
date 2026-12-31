@@ -88,7 +88,7 @@ textarea{min-height:76px;resize:vertical}
   const DOCS = [['bank', 'אישור ניהול חשבון בנק', false], ['books', 'אישור ניהול ספרים', true], ['tax', 'אישור ניכוי מס במקור', true], ['osek', 'תעודת עוסק', false]];
   const REQ = [['name', 'שם'], ['phone', 'טלפון'], ['email', 'אימייל'], ['btype', 'סוג עוסק'], ['bid', 'ח״פ או ת״ז'], ['bank', 'בנק'], ['branch', 'סניף'], ['acct', 'מספר חשבון']];
   const MAXF = 520 * 1024;
-  const code = (/^#([A-Za-z0-9]{6})$/.exec(location.hash || '') || [])[1];
+  const code = (/^#([A-Za-z0-9]{8})$/.exec(location.hash || '') || [])[1];
   const S = { c: { docs: {}, packs: [] }, files: {}, rp: false, dept: -1, busy: false, owner: null };
   let draftKey = code ? 'supform-' + code.toUpperCase() : '';
   try { const d = JSON.parse(localStorage.getItem(draftKey) || 'null'); if (d) S.c = Object.assign(S.c, d, { docs: {} }); } catch (e) { }
@@ -217,9 +217,9 @@ textarea{min-height:76px;resize:vertical}
     if (!d || !d.pub || !d.owner) { main.innerHTML = '<div class="card lead state">' + (d === false ? 'הקישור לא תקין או שהמפיק סגר אותו.' : 'לא הצלחנו להתחבר. בדקו חיבור לאינטרנט ורעננו את הדף.') + '</div>'; $('brand').innerHTML = '<div class="logo ph">₪</div><div><h1>כרטיס ספק</h1><p>על הסט</p></div>'; return; }
     S.owner = d.owner; S.pub = d.pub; S.name = d.name || 'המפיק'; S.code = code.toUpperCase();
     const lg = LOGO_RE.test(d.logo || '') ? d.logo : '';
-    $('brand').innerHTML = (lg ? '<img class="logo" alt="" src="' + lg + '">' : '<div class="logo ph">₪</div>') + '<div><h1>' + esc(S.name) + '</h1><p>מבקש שתמלאו כרטיס ספק</p></div>';
+    $('brand').innerHTML = (lg ? '<img class="logo" alt="" src="' + lg + '">' : '<div class="logo ph">₪</div>') + '<div><h1>' + esc(S.name) + '</h1><p>מבקש שתמלאו כרטיס ספק</p>' + (d.email ? '<p style="font-size:14px">חשבון: <span dir="ltr">' + esc(d.email) + '</span></p>' : '') + '</div>';
     document.title = 'כרטיס ספק · ' + S.name;
-    main.innerHTML = '<div class="card lead"><h2>ממלאים פעם אחת</h2><p>פרטי עסק, בנק, תעריף, ציוד ומסמכים. בלי אפליקציה ובלי הרשמה, ו־' + esc(S.name) + ' יקבל הכל מסודר.</p></div>' + form();
+    main.innerHTML = '<div class="card lead"><h2>ממלאים פעם אחת</h2><p>פרטי עסק, בנק, תעריף, ציוד ומסמכים. בלי אפליקציה ובלי הרשמה, ו־' + esc(S.name) + ' יקבל הכל מסודר.</p><p><b>לפני שממלאים פרטי בנק:</b> ודאו שהשם והחשבון למעלה הם של המפיק שביקש מכם.</p></div>' + form();
     $('bar').hidden = false;
   })();
 }

@@ -106,7 +106,7 @@
   }
   const rid = () => { const a = crypto.getRandomValues(new Uint8Array(9)); return b64(a).replace(/[+/=]/g, 'x'); };
 
-  function newCode() { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let c = ''; for (let i = 0; i < 6; i++) c += A[Math.floor(Math.random() * A.length)]; return c; }
+  function newCode() { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; const L = 8; let c = ''; while (c.length < L) { const v = crypto.getRandomValues(new Uint8Array(1))[0]; if (v < 248) c += A[v % 31]; } return c; }
   const repId = (owner, pid, day) => safe(owner) + '__' + safe(pid) + '__' + day;
   const okId = (crew, pid, day) => safe(crew) + '__' + safe(pid) + '__' + day;
 
@@ -298,7 +298,7 @@ html.space-choose body{overflow:hidden}
   let rT = 0; function soon() { clearTimeout(rT); rT = setTimeout(() => { render(); jRefresh(); }, 60); }
 
   (function readJoin() {
-    if (!FBC) return; const m = /^#join=([A-Za-z0-9]{6})$/.exec(location.hash || ''); if (!m) return;
+    if (!FBC) return; const m = /^#join=([A-Za-z0-9]{8})$/.exec(location.hash || ''); if (!m) return;
     P.preCode = m[1].toUpperCase(); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { }
     let n = 0; const go = () => { const sw = document.getElementById('switcher'); if (sw && !sw.hidden) showProd(true); else if (n++ < 400) setTimeout(go, 300); };
     setTimeout(go, 600);
@@ -322,39 +322,43 @@ html.space-choose body{overflow:hidden}
     sub('myreps', () => db.collection('rep/' + P.me + '/r').onSnapshot(async s => { const n = ++sq1; const list = docs(s); P.repRaw = list; const o = await openDocs(list, repAad); if (n !== sq1) return; P.reps = o; soon(); migrateMine(list); }, () => { }));
     sub('myjoin', () => db.doc('join/' + P.me).onSnapshot(s => { P.join = s.exists ? Object.assign({}, s.data()) : { list: [] }; P.joinLive = !(s.metadata && s.metadata.fromCache); syncSupSoon();
       if (s.exists && P.joinLive && !samePub(P.join.pub, K.pub)) db.doc('join/' + P.me).set(Object.assign({}, P.join, { pub: K.pub })).catch(() => { });
-      watchOwners(); soon(); }, () => { }));
+      watchOwners(); syncAsks(); soon(); }, () => { }));
     // as producer
     sub('mypr', () => db.doc('pr/' + P.me).onSnapshot(s => { P.pr = s.exists ? Object.assign({}, s.data()) : { prods: {} }; P.prLive = !(s.metadata && s.metadata.fromCache); P.prOf[P.me] = P.pr;
       if (s.exists && P.prLive && !samePub(P.pr.pub, K.pub)) db.doc('pr/' + P.me).set(Object.assign({}, P.pr, { pub: K.pub })).catch(() => { });
       soon(); }, () => { }));
     let sq2 = 0;
     sub('myok', () => db.collection('ok/' + P.me + '/r').onSnapshot(async s => { const n = ++sq2; const list = docs(s); const o = await openDocs(list, d => okAad(P.me, d)); if (n !== sq2) return; P.myOks = o; soon(); }, () => { }));
-    sub('alljoin', () => db.collection('join').onSnapshot(s => {
-      const crew = {};
-      docs(s).forEach(d => { if ((d.list || []).some(x => x.owner === P.me)) crew[d.id] = d; });
-      P.crew = crew; if (typeof syncCsSoon === 'function') syncCsSoon();
-      Object.keys(crew).forEach(cid => watchCard(cid));
-      Object.keys(crew).forEach(cid => { let sq = 0; sub('crewrep:' + cid, () => db.collection('rep/' + cid + '/r').onSnapshot(async s2 => {
-        const n = ++sq; const o = await openDocs(docs(s2).filter(d => d.owner === P.me), repAad); if (n !== sq) return; P.crewReps[cid] = o; soon();
-      }, () => { })); });
-      soon();
-    }, () => { }));
-    startPlanSubs(); startSupSubs(); startDealSubs(); startReqSubs(); startManualSubs(); loadInvite(); startInbox(); setTimeout(syncPub, 3000);
+    startMembers();
+    startPlanSubs(); startSupSubs(); startDealSubs(); startReqSubs(); startManualSubs(); loadInvite(); startInbox(); setTimeout(() => syncCodes().then(syncPub), 3000);
     render(); jRefresh();
   }
   function watchOwners() {
-    const owners = [...new Set(((P.join && P.join.list) || []).map(x => x.owner))];
-    owners.forEach(o => {
-      watchCsOf(o); watchReqOf(o);
-      sub('ownpr:' + o, () => P.db.doc('pr/' + o).onSnapshot(s => { P.prOf[o] = s.exists ? s.data() : null; soon(); syncSupSoon(); if (P.repRaw) migrateMine(P.repRaw); }, () => { }));
-      let sq = 0;
-      sub('ownok:' + o, () => P.db.collection('ok/' + o + '/r').onSnapshot(async s => {
-        const n = ++sq; const mine = await openDocs(docs(s).filter(d => d.crew === P.me), d => okAad(o, d)); if (n !== sq) return;
-        Object.keys(P.oks).forEach(k => { if (P.oks[k]._o === o) delete P.oks[k]; });
-        Object.keys(mine).forEach(k => { mine[k]._o = o; P.oks[o + '|' + k] = mine[k]; });
-        soon();
-      }, () => { }));
-    });
+    const owners = [...new Set(((P.join && P.join.list) || []).map(x => x.owner))].filter(o => o !== P.me);
+    Object.keys(subs).filter(k => k.startsWith('mem:')).forEach(k => { const o = k.slice(4); if (!owners.includes(o)) { unsub(k); closeOwner(o); } });
+    owners.forEach(o => sub('mem:' + o, () => P.db.doc('mem/' + o + '/r/' + P.me).onSnapshot(s => {
+      if (!s.exists && s.metadata && s.metadata.fromCache) return;
+      const m = s.exists ? s.data() : null;
+      if (m && (m.pids || []).length) { P.memOf[o] = m; openOwner(o); } else closeOwner(o);
+      soon();
+    }, () => { })));
+  }
+  function closeOwner(o) {
+    ['ownpr:', 'ownok:', 'cs:', 'req:'].forEach(k => unsub(k + o)); delete P.memOf[o]; P.prOf[o] = null; delete P.reqIn[o];
+    [P.oks, P.csIn].forEach(m => Object.keys(m).forEach(k => { if (k.startsWith(o + '|')) delete m[k]; })); syncSupSoon();
+  }
+  // what a producer publishes is open to me only after the approval
+  function openOwner(o) {
+    if (P.prOf[o] === null) delete P.prOf[o];
+    watchCsOf(o); watchReqOf(o);
+    sub('ownpr:' + o, () => P.db.doc('pr/' + o).onSnapshot(s => { P.prOf[o] = s.exists ? s.data() : null; soon(); syncSupSoon(); if (P.repRaw) migrateMine(P.repRaw); }, () => { }));
+    let sq = 0;
+    sub('ownok:' + o, () => P.db.collection('ok/' + o + '/r').where('crew', '==', P.me).onSnapshot(async s => {
+      const n = ++sq; const mine = await openDocs(docs(s).filter(d => d.crew === P.me), d => okAad(o, d)); if (n !== sq || !P.memOf[o]) return;
+      Object.keys(P.oks).forEach(k => { if (P.oks[k]._o === o) delete P.oks[k]; });
+      Object.keys(mine).forEach(k => { mine[k]._o = o; P.oks[o + '|' + k] = mine[k]; });
+      soon();
+    }, () => { }));
   }
   const logoOf = (owner, pid) => { const pr = P.prOf[owner] || (owner === P.me ? P.pr : null); if (!pr) return ''; const p = pr.prods && pr.prods[pid]; return safeLogo(p && p.logo) || safeLogo(pr.logo); };
   async function makeLogo(file) {
@@ -383,7 +387,7 @@ html.space-choose body{overflow:hidden}
     const b = e.target.closest && e.target.closest('[data-logorm]'); if (!b || !host() || !host().contains(b)) return;
     const t = b.dataset.logorm; try { await savePr(n => { if (t === 'all') delete n.logo; else if (n.prods[t]) delete n.prods[t].logo; }); mainToast('הלוגו הוסר'); } catch (x) { } render();
   });
-  const prodOf = (owner, pid) => { const p = P.prOf[owner]; return p && p.prods && p.prods[pid] || null; };
+  const prodOf = (owner, pid) => { const p = P.prOf[owner]; const j = joinItem(owner, pid); return p && p.prods && p.prods[pid] || (j && j.name && !approvedIn(owner, pid) ? { name: j.name, company: '' } : null); };
   const myName = () => (P.join && P.join.name) || P.profName || '';
   function okFor(rep) { return P.oks[rep.owner + '|' + okId(P.me, rep.pid, rep.day)] || null; }
   function repState(rep, ok) {
@@ -441,9 +445,10 @@ html.space-choose body{overflow:hidden}
     })();
     return mfBusy;
   }
+  const filesN = v => { const n = Math.floor(Number(v)) || 0; return n > 0 ? ' · ' + (n === 1 ? 'קובץ אחד' : n + ' קבצים') : ''; };
   const filesFor = k => (P.mfiles && P.mfiles[k]) || [];
   const filesHash = fl => { const t = fl.map(f => f.s).sort().join(','); let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
-  const filesTxt = fl => fl.map(f => f.t + (f.n ? ' · ' + (f.n === 1 ? 'קובץ אחד' : f.n + ' קבצים') : '')).join(', ');
+  const filesTxt = fl => fl.map(f => f.t + filesN(f.n)).join(', ');
   async function sealFiles(meta, fl, pub) {
     meta.fenc = await seal({ files: fl.map(f => ({ u: f.u, t: f.t, n: f.n })) }, [{ u: meta.owner, pub }, { u: P.me, pub: K.pub }], repAad(meta) + '|f');
     meta.fh = filesHash(fl); meta.fAt = Date.now();
@@ -485,26 +490,44 @@ html.space-choose body{overflow:hidden}
   async function unsendDay(rep) { await P.db.doc('rep/' + P.me + '/r/' + repId(rep.owner, rep.pid, rep.day)).delete(); }
 
   const SUPL = '_sup';
+  const myMail = () => { try { return firebase.auth().currentUser.email || ''; } catch (e) { return ''; } };
   async function joinByCode(code, name) {
     code = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (code.length !== 6) throw new Error('הקוד צריך להיות 6 תווים');
-    const s = await P.db.collection('pr').get();
-    let hit = null;
-    docs(s).forEach(d => {
-      Object.entries(d.prods || {}).forEach(([pid, p]) => { if (p && p.code === code && !p.archived) hit = { owner: d.id, pid, p }; });
-      if (!hit && d.supCode === code) hit = { owner: d.id, pid: SUPL, p: { name: 'רשימת הספקים של ' + (d.name || 'המפיק') }, sup: true };
-    });
-    if (!hit) throw new Error('לא נמצאו הפקה או רשימת ספקים עם הקוד הזה. בדקו עם המפיק.');
+    if (code.length !== 8) throw new Error('הקוד צריך להיות 8 תווים. אם קיבלתם קוד ישן וקצר, בקשו מהמפיק קוד חדש.');
+    const s = await P.db.doc('code/' + code).get(), d = s.exists ? s.data() : null;
+    if (!d || !d.owner || !d.pid) throw new Error('לא נמצאו הפקה או רשימת ספקים עם הקוד הזה. בדקו עם המפיק.');
+    if (d.owner === P.me) throw new Error('זה קוד של הפקה שלך.');
+    const sup = d.pid === SUPL, what = sup ? 'רשימת הספקים של ' + (d.oname || 'המפיק') : (d.name || 'הפקה');
+    // the email is checked by the database against the Google account of the code's owner
+    if (!confirm('בדקו שזה המפיק הנכון:\n\n' + what + (sup ? '' : '\nמפיק: ' + (d.oname || 'לא כתב שם')) + '\nחשבון: ' + d.email + '\n\nאחרי שהמפיק יאשר, הוא יקבל את כרטיס הספק שלך, כולל פרטי בנק. לשלוח בקשת הצטרפות?')) throw new Error('הבקשה לא נשלחה.');
     const cur = Object.assign({ list: [] }, P.join || {});
-    const list = (cur.list || []).filter(x => !(x.owner === hit.owner && x.pid === hit.pid));
-    list.push({ owner: hit.owner, pid: hit.pid, at: Date.now() });
-    await P.db.doc('join/' + P.me).set({ name: (name || cur.name || P.profName || '').trim(), list, pub: K.pub });
+    const list = (cur.list || []).filter(x => !(x.owner === d.owner && x.pid === d.pid));
+    list.push({ owner: d.owner, pid: d.pid, at: Date.now(), name: what, oname: d.oname || '', email: d.email });
+    const nm = (name || cur.name || P.profName || '').trim();
+    await writeAsk(d.owner, list, nm);
+    await P.db.doc('join/' + P.me).set({ name: nm, list, pub: K.pub });
     P.preCode = '';
-    return hit;
+    return { owner: d.owner, pid: d.pid, p: { name: what }, sup };
   }
+  // ask/{producer}/r/{me}: my request to join. Only that producer and I can read it
+  async function writeAsk(owner, list, name) {
+    const l = list.filter(x => x.owner === owner), ref = P.db.doc('ask/' + owner + '/r/' + P.me);
+    if (!l.length) { await ref.delete(); return; }
+    await ref.set({ name: name || '', email: myMail(), pub: K.pub, pids: l.map(x => x.pid), at: Math.max(...l.map(x => x.at || 0)) });
+  }
+  let askKey = '';
+  async function syncAsks() {
+    if (!(FB || FBC) || !P.joinLive || !P.join) return; const list = P.join.list || [];
+    const key = JSON.stringify([list, P.join.name, K.pub]); if (key === askKey) return; askKey = key;
+    for (const o of new Set(list.map(x => x.owner))) { if (o === P.me) continue; try { await writeAsk(o, list, P.join.name); } catch (e) { askKey = ''; } }
+  }
+  const joinItem = (owner, pid) => ((P.join && P.join.list) || []).find(x => x.owner === owner && x.pid === pid);
+  const approvedIn = (owner, pid) => !!(P.memOf[owner] && (P.memOf[owner].pids || []).includes(pid));
+  const waitPill = (owner, pid) => approvedIn(owner, pid) ? '' : ' <span class="pv-pill wait">ממתין לאישור המפיק</span>';
   async function leaveProd(owner, pid) {
-    const cur = Object.assign({ list: [] }, P.join || {});
-    await P.db.doc('join/' + P.me).set({ name: cur.name || '', list: (cur.list || []).filter(x => !(x.owner === owner && x.pid === pid)), pub: K.pub });
+    const cur = Object.assign({ list: [] }, P.join || {}), list = (cur.list || []).filter(x => !(x.owner === owner && x.pid === pid));
+    await writeAsk(owner, list, cur.name);
+    await P.db.doc('join/' + P.me).set({ name: cur.name || '', list, pub: K.pub });
   }
   async function saveName(name) {
     const cur = Object.assign({ list: [] }, P.join || {});
@@ -514,8 +537,81 @@ html.space-choose body{overflow:hidden}
     if (!P.prLive) { const s = await P.db.doc('pr/' + P.me).get(); P.pr = s.exists ? Object.assign({}, s.data()) : { prods: {} }; P.prLive = true; }
     const next = JSON.parse(JSON.stringify(P.pr || { prods: {} })); next.prods = next.prods || {};
     fn(next); next.pub = K.pub; await P.db.doc('pr/' + P.me).set(next);
-    P.pr = next; syncPub();
+    P.pr = next; syncCodes().then(syncPub);
   }
+  // code/{CODE}: opened one at a time by whoever holds the code, never listed; the database keeps one owner per code
+  const codeKey = {}, badCodes = new Set(); let codeBusy = false;
+  async function syncCodes() {
+    if (!(FB || FBC) || codeBusy || P.ready !== true || !P.prLive || !P.pr || !myMail()) return;
+    codeBusy = true; let again = false;
+    try {
+      const bad = c => c && (c.length !== 8 || badCodes.has(c));
+      const all = Object.entries(P.pr.prods || {}).filter(([, p]) => p);
+      if (bad(P.pr.supCode) || all.some(([, p]) => bad(p.code))) {
+        const old = P.pr.supCode;
+        await savePr(n => { if (bad(n.supCode)) n.supCode = newCode(); Object.values(n.prods).forEach(p => { if (p && bad(p.code)) p.code = newCode(); }); });
+        if (bad(old)) { try { await P.db.doc('pub/' + old).delete(); } catch (e) { } }
+      }
+      const want = Object.entries(P.pr.prods || {}).filter(([, p]) => p && p.code).map(([pid, p]) => ({ code: p.code, off: !!p.archived, d: { owner: P.me, pid, name: p.name || '', company: p.company || '' } }));
+      if (P.pr.supCode) want.push({ code: P.pr.supCode, d: { owner: P.me, pid: SUPL, name: '', company: '' } });
+      for (const w of want) {
+        Object.assign(w.d, { oname: P.pr.name || '', email: myMail() });
+        const key = w.off ? 'off' : JSON.stringify(w.d); if (codeKey[w.code] === key) continue;
+        try { if (w.off) await P.db.doc('code/' + w.code).delete(); else await P.db.doc('code/' + w.code).set(w.d); codeKey[w.code] = key; }
+        catch (e) { if (w.off) codeKey[w.code] = key; else if (/permission/.test(String(e && (e.code || e.message))) && badCodes.size < 5) { badCodes.add(w.code); again = true; } }
+      }
+    } catch (e) { }
+    codeBusy = false;
+    if (again) await syncCodes();
+  }
+
+  /* ---------- the producer approves everyone who asks to join ----------
+     mem/{producer}/r/{crew} = {pids:[approved], no:{pid:when}}: written by the producer only */
+  P.asks = {}; P.mems = {}; P.memOf = {};
+  function startMembers() {
+    if (!FB) return;
+    sub('asks', () => P.db.collection('ask/' + P.me + '/r').onSnapshot(s => { const o = {}; docs(s).forEach(d => o[d.id] = d); P.asks = o; rebuildCrew(); }, () => { }));
+    sub('mems', () => P.db.collection('mem/' + P.me + '/r').onSnapshot(s => { const o = {}; docs(s).forEach(d => o[d.id] = d); P.mems = o; rebuildCrew(); }, () => { }));
+  }
+  const crewKey = {};
+  function rebuildCrew() {
+    const crew = {};
+    Object.values(P.asks).forEach(a => { const ok = (P.mems[a.id] && P.mems[a.id].pids) || []; const l = (a.pids || []).filter(p => ok.includes(p)); if (l.length) crew[a.id] = { id: a.id, name: a.name || '', email: a.email || '', pub: a.pub, list: l.map(pid => ({ owner: P.me, pid, at: a.at || 0 })) }; });
+    Object.keys(crewKey).forEach(cid => { if (!crew[cid]) { unsub('card:' + cid); unsub('crewrep:' + cid); delete P.crewReps[cid]; delete P.cards[cid]; delete crewKey[cid]; } });
+    P.crew = crew;
+    Object.keys(crew).forEach(cid => {
+      watchCard(cid); const pids = crew[cid].list.map(x => x.pid), key = pids.slice().sort().join(',');
+      if (crewKey[cid] === key) return; if (crewKey[cid] !== undefined) unsub('crewrep:' + cid); crewKey[cid] = key;
+      let sq = 0;
+      sub('crewrep:' + cid, () => P.db.collection('rep/' + cid + '/r').where('owner', '==', P.me).onSnapshot(async s => {
+        const n = ++sq, o = await openDocs(docs(s).filter(d => d.crew === cid && pids.includes(d.pid)), repAad); if (n !== sq || crewKey[cid] !== key) return; P.crewReps[cid] = o; soon();
+      }, () => { }));
+    });
+    syncCsSoon(); soon();
+  }
+  function pending() {
+    const out = [];
+    Object.values(P.asks).forEach(a => { const m = P.mems[a.id] || {}; (a.pids || []).forEach(pid => { if ((m.pids || []).includes(pid)) return; const no = (m.no || {})[pid]; if (no && (a.at || 0) <= no) return;
+      const p = P.pr && P.pr.prods && P.pr.prods[pid]; if (pid !== SUPL && (!p || p.archived)) return; out.push({ a, pid, what: pid === SUPL ? 'רשימת הספקים שלך' : p.name }); }); });
+    return out;
+  }
+  async function setMem(cid, fn) { const m = JSON.parse(JSON.stringify(P.mems[cid] || {})); const n = { pids: m.pids || [], no: m.no || {} }; fn(n); await P.db.doc('mem/' + P.me + '/r/' + cid).set(n); P.mems[cid] = Object.assign({ id: cid }, n); rebuildCrew(); }
+  function pendBox() {
+    const l = pending(); if (!l.length) return '';
+    return '<div class="pv-card rq-ask"><h3>מבקשים להצטרף (' + l.length + ')</h3><div class="pv-mu">אשרו רק מי שאתם מכירים. מי שמאושר מקבל את דפי היום של ההפקה.</div>' + l.map(x =>
+      '<div class="rq-pr"><b>' + esc(x.a.name || 'בלי שם') + '</b><div class="pv-mu">' + esc((x.a.email || '') + ' · ' + x.what) + '</div><div class="pv-act"><button class="pv-btn ok" data-ap="yes" data-c="' + esc(x.a.id) + '" data-p="' + esc(x.pid) + '">אישור</button><button class="pv-btn fix" data-ap="no" data-c="' + esc(x.a.id) + '" data-p="' + esc(x.pid) + '">דחייה</button></div></div>').join('') + '</div>';
+  }
+  document.addEventListener('click', async e => {
+    const b = e.target.closest && e.target.closest('[data-ap]'); if (!b || !host() || !host().contains(b)) return;
+    const a = b.dataset.ap, c = b.dataset.c, p = b.dataset.p;
+    if (a === 'rm' && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'לחצו שוב להסרת הגישה'; return; }
+    b.disabled = true;
+    try {
+      if (a === 'yes') { await setMem(c, n => { if (!n.pids.includes(p)) n.pids.push(p); delete n.no[p]; }); mainToast('אושר'); }
+      else if (a === 'no') { await setMem(c, n => { n.no[p] = Date.now(); }); mainToast('הבקשה נדחתה'); }
+      else if (a === 'rm') { await setMem(c, n => { n.pids.forEach(x => n.no[x] = Date.now()); n.pids = []; }); mainToast('הגישה הוסרה'); }
+    } catch (x) { b.disabled = false; mainToast('לא הצלחנו לשמור'); }
+  });
   async function decide(rep, status, note) {
     const d = { crew: rep.crew, pid: rep.pid, day: rep.day, ver: rep.ver, status, at: Date.now() };
     if (note) { const c = P.crew[rep.crew]; d.enc = await seal({ note }, [{ u: rep.crew, pub: c && c.pub }, { u: P.me, pub: K.pub }], okAad(P.me, d)); }
@@ -569,7 +665,7 @@ html.space-choose body{overflow:hidden}
     const sc = jRoot.getElementById('scrim'); if (sc && sc.classList.contains('open') && jKey) renderCard();
   }
   function myProds() {
-    return ((P.join && P.join.list) || []).map(x => ({ owner: x.owner, pid: x.pid, p: prodOf(x.owner, x.pid) })).filter(x => x.p && !x.p.archived);
+    return ((P.join && P.join.list) || []).map(x => ({ owner: x.owner, pid: x.pid, p: prodOf(x.owner, x.pid) })).filter(x => x.p && !x.p.archived && approvedIn(x.owner, x.pid));
   }
   function guessProd(e) {
     const list = myProds(); if (!list.length) return null;
@@ -671,7 +767,7 @@ html.space-choose body{overflow:hidden}
     if (sp !== 'prod') document.querySelectorAll('#switcher [data-app]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.app === 'prod')));
     const myLogo = P.pr && safeLogo(P.pr.logo);
     let h = sp === 'prod' ? '<div class="sp-top"><div class="sp-brand">' + (myLogo ? logoImg(myLogo, 'big') : '') + '<div><b>' + esc(myLogo && P.pr.name ? P.pr.name : 'על הסט') + '</b><span>' + (myLogo ? 'על הסט · מרחב מפיק' : 'מרחב מפיק') + '</span></div></div>' + (FB ? '<a class="toprole" href="../" aria-label="מעבר לאפליקציית איש הצוות">איש צוות <span aria-hidden="true">⇄</span></a>' : '<button class="pv-btn ghost" data-sw="crew">למרחב איש צוות ⇄</button>') + '</div>' : '';
-    h += P.tab === 'prod' ? prodView() : crewView();
+    h += P.tab === 'prod' ? (P.draft ? '' : pendBox() + inboxBox()) + prodView() : crewView();
     if (sp !== 'prod' && !P.supEdit) h += FBC ? '<a class="pv-btn ghost" style="width:100%;margin-top:8px;display:block;text-align:center;text-decoration:none" href="p/">יש לך גם הפקות משלך? מעבר למרחב המפיק ⇄</a>' : '<button class="pv-btn ghost" style="width:100%;margin-top:8px" data-sw="prod">יש לך גם הפקות משלך? מעבר למרחב המפיק ⇄</button>';
     h += '<div class="pv-lab">🔒 ' + ((FB || FBC) ? '' : 'גרסת ניסוי של "על הסט" עם שיתוף מפיקים. ') + 'היומן והעסק שלכם פרטיים. סיכומי הימים והערות המפיק מוצפנים, ורק איש הצוות והמפיק של אותה הפקה יכולים לפתוח אותם. אנשים אחרים רואים רק שנשלח יום, בלי שעות, בלי סכומים ובלי שמות לקוחות.</div>';
     H.innerHTML = h;
@@ -690,10 +786,10 @@ html.space-choose body{overflow:hidden}
     }
     h = inviteBanner() + reqBanners() + h + supSummary() + sendPanel();
     supl.forEach(x => { const pr = P.prOf[x.owner], lg = pr && safeLogo(pr.logo);
-      h += '<div class="pv-card pv-row"><div class="sp-brand">' + (lg ? logoImg(lg) : '') + '<div><b>רשום/ה כספק אצל ' + esc((pr && pr.name) || 'מפיק') + '</b><div class="pv-mu">🔒 כרטיס הספק שלך משותף איתו גם בלי הפקה</div></div></div><button class="pv-btn ghost" data-pv="leave" data-o="' + esc(x.owner) + '" data-p="' + SUPL + '">יציאה</button></div>'; });
+      h += '<div class="pv-card pv-row"><div class="sp-brand">' + (lg ? logoImg(lg) : '') + '<div><b>רשום/ה כספק אצל ' + esc((pr && pr.name) || x.oname || 'מפיק') + '</b>' + waitPill(x.owner, SUPL) + '<div class="pv-mu">' + (approvedIn(x.owner, SUPL) ? '🔒 כרטיס הספק שלך משותף איתו גם בלי הפקה' : 'הכרטיס יעבור אליו רק אחרי שיאשר אותך') + '</div></div></div><button class="pv-btn ghost" data-pv="leave" data-o="' + esc(x.owner) + '" data-p="' + SUPL + '">יציאה</button></div>'; });
     h += '<div class="pv-card"><h3>' + (list.length ? 'הצטרפות להפקה נוספת' : 'הצטרפות להפקה') + '</h3>' +
       '<label>השם שהמפיק יראה<input id="pvName" value="' + esc(myName()) + '" placeholder="למשל: יעקב · סאונד" autocomplete="name"></label>' +
-      '<label>קוד הפקה או קוד ספקים<input id="pvCode" class="code" maxlength="8" placeholder="ABC123" autocomplete="off" value="' + esc(P.preCode || '') + '"></label>' +
+      '<label>קוד הפקה או קוד ספקים<input id="pvCode" class="code" maxlength="8" placeholder="ABCD2345" autocomplete="off" value="' + esc(P.preCode || '') + '"></label>' +
       '<button class="pv-btn pri" data-pv="join" style="width:100%"' + (P.busy ? ' disabled' : '') + '>הצטרפות</button><div class="pv-err">' + esc(P.msg) + '</div></div>';
     if (list.length > 1) h += '<input id="pvSearchC" type="search" placeholder="🔍 חיפוש הפקה, חברה או מפיק" autocomplete="off" style="margin-bottom:12px" value="' + esc(P.qc || '') + '">';
     list.forEach(x => {
@@ -702,7 +798,7 @@ html.space-choose body{overflow:hidden}
       reps.forEach(r => { const s = repState(r, okFor(r)); cnt[s]++; if (s === 'ok') okSum += r.total; else waitSum += r.total; });
       const pr = P.prOf[x.owner];
       const xl = logoOf(x.owner, x.pid);
-      h += '<div class="pv-card pv-cprod" data-q="' + esc([x.p && x.p.name, x.p && x.p.company, pr && pr.name].filter(Boolean).join(' ').toLowerCase()) + '"><div class="pv-row"><div class="sp-brand">' + (xl ? logoImg(xl, 'big') : '') + '<div><h3>' + esc(x.p ? x.p.name : 'הפקה') + '</h3><div class="pv-mu">' + esc([x.p && x.p.company, pr && pr.name ? 'מפיק: ' + pr.name : ''].filter(Boolean).join(' · ')) + (x.p && x.p.archived ? ' · ההפקה נסגרה' : '') + '</div></div></div>' +
+      h += '<div class="pv-card pv-cprod" data-q="' + esc([x.p && x.p.name, x.p && x.p.company, pr && pr.name].filter(Boolean).join(' ').toLowerCase()) + '"><div class="pv-row"><div class="sp-brand">' + (xl ? logoImg(xl, 'big') : '') + '<div><h3>' + esc(x.p ? x.p.name : 'הפקה') + '</h3>' + waitPill(x.owner, x.pid) + '<div class="pv-mu">' + esc([x.p && x.p.company, pr && pr.name ? 'מפיק: ' + pr.name : ''].filter(Boolean).join(' · ')) + (x.p && x.p.archived ? ' · ההפקה נסגרה' : '') + '</div></div></div>' +
         '<button class="pv-btn ghost" data-pv="leave" data-o="' + esc(x.owner) + '" data-p="' + esc(x.pid) + '">יציאה</button></div>';
       h += '<div class="pv-tiles" style="margin-top:10px"><div class="pv-tile ok"><small>אושר</small><b>' + money(okSum) + '</b><i>' + cnt.ok + ' ימים</i></div><div class="pv-tile wait"><small>ממתין</small><b>' + money(waitSum) + '</b><i>' + cnt.wait + ' ימים</i></div><div class="pv-tile"><small>לתיקון</small><b>' + cnt.fix + '</b><i>ימים</i></div></div>';
       const shs = sheetsFor(x.owner, x.pid).filter(s => s.day >= todayKey());
@@ -723,7 +819,7 @@ html.space-choose body{overflow:hidden}
     let h = '<div class="pv-rep ' + s + '"><button class="top" data-pv="open" data-id="' + esc(id) + '" aria-expanded="' + open + '"><div><div class="who">' + who + '</div><div class="pv-mu">' + esc(sub.filter(Boolean).join(' · ')) + '</div>' +
       '<div class="pv-mu">' + (r.cancelled ? 'יום שבוטל' : esc([r.start && r.end ? r.start + '–' + r.end : '', r.mins ? fmtH(r.mins) : '', r.client || r.project, r.place].filter(Boolean).join(' · '))) + '</div></div>' +
       '<div style="text-align:left"><div class="amt">' + money(r.total) + '</div><span class="pv-pill ' + s + '">' + STATE_TXT[s] + '</span></div></button>';
-    if (r.files && r.files.length) h += '<div class="pv-files">' + r.files.map(f => '<a href="' + esc(/^https?:\/\//.test(f.u) ? f.u : '#') + '" target="_blank" rel="noopener" data-fseen="' + esc(r.crew + '|' + r.pid + '|' + r.day + '|' + (r.fh || '')) + '">📁 ' + esc(f.t || 'קבצים') + (f.n ? ' · ' + (f.n === 1 ? 'קובץ אחד' : f.n + ' קבצים') : '') + '<span>פתיחה ←</span></a>').join('') + '</div>';
+    if (r.files && r.files.length) h += '<div class="pv-files">' + r.files.map(f => '<a href="' + esc(/^https?:\/\//.test(f.u) ? f.u : '#') + '" target="_blank" rel="noopener" data-fseen="' + esc(r.crew + '|' + r.pid + '|' + r.day + '|' + (r.fh || '')) + '">📁 ' + esc(f.t || 'קבצים') + filesN(f.n) + '<span>פתיחה ←</span></a>').join('') + '</div>';
     if (ok && ok.note && (s === 'fix' || s === 'ok')) h += '<div class="pv-note' + (s === 'fix' ? ' fix' : '') + '"><b>' + (asProducer ? 'כתבת:' : 'המפיק:') + '</b> ' + esc(ok.note) + '</div>';
     if (asProducer && ok && ok.ver !== r.ver) h += '<div class="pv-note">איש הצוות עדכן את היום אחרי ההחלטה הקודמת שלך.</div>';
     if (open) {
@@ -757,7 +853,7 @@ html.space-choose body{overflow:hidden}
     if (!list.length) return '';
     return '<div class="pv-card" style="border-color:#2F80ED55"><h3 style="margin-bottom:6px">📁 קבצים חדשים מהצוות</h3>' + list.slice(0, 8).map(r => {
       const p = P.pr && P.pr.prods && P.pr.prods[r.pid], d = dayLabel(r.day);
-      return '<div class="pv-mu" style="margin-top:8px">' + esc((r.crewName || crewName(r.crew)) + ' · ' + (p ? p.name : '') + ' · ' + d.wd + ' ' + d.greg) + '</div><div class="pv-files">' + r.files.map(f => '<a href="' + esc(/^https?:\/\//.test(f.u) ? f.u : '#') + '" target="_blank" rel="noopener" data-fseen="' + esc(r.crew + '|' + r.pid + '|' + r.day + '|' + (r.fh || '')) + '">📁 ' + esc(f.t || 'קבצים') + (f.n ? ' · ' + (f.n === 1 ? 'קובץ אחד' : f.n + ' קבצים') : '') + '<span>פתיחה ←</span></a>').join('') + '</div>';
+      return '<div class="pv-mu" style="margin-top:8px">' + esc((r.crewName || crewName(r.crew)) + ' · ' + (p ? p.name : '') + ' · ' + d.wd + ' ' + d.greg) + '</div><div class="pv-files">' + r.files.map(f => '<a href="' + esc(/^https?:\/\//.test(f.u) ? f.u : '#') + '" target="_blank" rel="noopener" data-fseen="' + esc(r.crew + '|' + r.pid + '|' + r.day + '|' + (r.fh || '')) + '">📁 ' + esc(f.t || 'קבצים') + filesN(f.n) + '<span>פתיחה ←</span></a>').join('') + '</div>';
     }).join('') + '</div>';
   }
   document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[data-fseen]'); if (!a) return; const m = fSeen(); m[a.dataset.fseen] = Date.now(); try { localStorage.setItem('filesSeen', JSON.stringify(m)); } catch (x) { } setTimeout(soon, 400); }, true);
@@ -953,7 +1049,7 @@ html.space-choose body{overflow:hidden}
       case 'join': {
         const name = $('pvName').value.trim(), code = $('pvCode').value;
         if (!name) { P.msg = 'כתבו את השם שהמפיק יראה'; render(); break; }
-        await run(async () => { const hit = await joinByCode(code, name); mainToast('הצטרפת ל' + hit.p.name); }); break;
+        await run(async () => { const hit = await joinByCode(code, name); mainToast('הבקשה נשלחה ל' + hit.p.name + '. ממתין לאישור המפיק'); }); break;
       }
       case 'leave': await run(() => leaveProd(b.dataset.o, b.dataset.p), 'יצאת מההפקה'); break;
       case 'new': P.creating = true; render(); break;
@@ -1314,7 +1410,7 @@ html.space-choose body{overflow:hidden}
         if (!d.pub) continue; const cs = P.csMine[d.id];
         const want = crewOfProd(d.pid).filter(x => x.pub).map(x => x.id);
         const have = new Set(((cs && cs.enc && cs.enc.k) || []).map(x => x.u));
-        if (!cs || want.some(u => !have.has(u))) await writeSheet(d.id, d);
+        if (!cs || want.some(u => !have.has(u)) || [...have].some(u => u !== P.me && !want.includes(u))) await writeSheet(d.id, d);
       }
     } catch (e) { }
     csBusy = false;
@@ -1548,7 +1644,7 @@ html.space-choose body{overflow:hidden}
         (P.preview && P.preview.c === cid ? '<div class="sp-prev"><img alt="' + esc(P.preview.name) + '" src="' + P.preview.url + '"><button class="pv-btn ghost" data-sp="closePrev">סגירה</button></div>' : '') +
         (miss.length ? '<div class="pv-note fix">חסר בכרטיס: ' + esc(miss.join(', ')) + '</div>' : '');
     }
-    h += isManual(cid) ? (open ? manualButtons(cid, c) : '') : reqButton(cid, c);
+    h += isManual(cid) ? (open ? manualButtons(cid, c) : '') : reqButton(cid, c) + (open && P.crew[cid] ? '<div class="pv-mu" style="margin-top:6px">' + esc(P.crew[cid].email) + '</div><button class="pv-btn ghost fix" data-ap="rm" data-c="' + esc(cid) + '">הסרת הגישה להפקות שלי</button>' : '');
     return h + '</div>';
   }
   function supDir() {
@@ -1782,7 +1878,7 @@ html.space-choose body{overflow:hidden}
     try { localStorage.setItem('space', 'crew'); } catch (e) { } P.space = 'crew'; document.documentElement.classList.add('invite', 'in-prod'); })();
   async function loadInvite() {
     if (!P.invite) return;
-    try { const s = await P.db.collection('pr').get(); docs(s).forEach(d => { if (d.supCode === P.invite) P.inviteFrom = { owner: d.id, name: d.name || 'המפיק', logo: safeLogo(d.logo) }; }); } catch (e) { }
+    try { const s = await P.db.doc('code/' + P.invite).get(); if (s.exists) P.inviteFrom = { owner: s.data().owner, name: s.data().oname || 'המפיק', logo: '' }; } catch (e) { }
     if (!P.inviteFrom) P.inviteFrom = { bad: true };
     render();
   }
@@ -1807,18 +1903,9 @@ html.space-choose body{overflow:hidden}
   }
   function sendPanel() {
     if (!P.sendOpen) return '';
-    const known = new Set(((P.join && P.join.list) || []).map(x => x.owner));
-    let h = '<div class="pv-card"><div class="pv-row"><h3>שליחת הכרטיס למפיק</h3><button class="pv-btn ghost" data-rq="sendClose">✕</button></div>' +
-      '<input id="rqPrQ" type="search" placeholder="🔍 שם המפיק או חברת ההפקה" autocomplete="off" value="' + esc(P.prQ) + '" style="margin:8px 0">';
-    if (!P.allPr) h += '<div class="pv-mu">טוען מפיקים…</div>';
-    else {
-      const q = P.prQ.trim().toLowerCase();
-      const list = P.allPr.filter(d => d.id !== P.me && d.supCode && (!q || [d.name, ...Object.values(d.prods || {}).map(p => p && p.company)].filter(Boolean).join(' ').toLowerCase().includes(q)));
-      h += list.length ? list.slice(0, 20).map(d => '<div class="pv-row rq-pr"><div class="sp-brand">' + (safeLogo(d.logo) ? logoImg(d.logo) : '') + '<b>' + esc(d.name || 'מפיק') + '</b></div>' +
-        (known.has(d.id) ? '<span class="pv-pill ok">הכרטיס אצלו</span>' : '<button class="pv-btn pri" data-rq="sendTo" data-c="' + esc(d.supCode) + '">שליחה</button>') + '</div>').join('')
-        : '<div class="pv-mu">' + (q ? 'לא נמצא מפיק כזה. ' : '') + 'אפשר גם להכניס קוד ספקים שקיבלתם מהמפיק, בשדה ההצטרפות למטה.</div>';
-    }
-    return h + '<div class="pv-mu" style="margin-top:8px">🔒 הכרטיס נשלח מוצפן, ורק המפיק שבחרתם יוכל לפתוח אותו.</div></div>';
+    return '<div class="pv-card"><div class="pv-row"><h3>שליחת הכרטיס למפיק</h3><button class="pv-btn ghost" data-rq="sendClose">✕</button></div>' +
+      '<p style="margin-top:6px">בקשו מהמפיק את קוד הספקים שלו, והכניסו אותו בשדה ההצטרפות למטה. לפני השליחה תראו את השם ואת חשבון הגוגל שלו.</p>' +
+      '<div class="pv-mu" style="margin-top:8px">🔒 הכרטיס עובר מוצפן, רק אחרי שהמפיק מאשר אתכם.</div></div>';
   }
   async function sendReq(cid) {
     const c = P.cards[cid]; const missing = !c ? [] : (c._locked ? [] : missingOf(c).concat(docAlerts(c).map(a => a.name + ' (' + a.e.txt + ')')));
@@ -1842,14 +1929,13 @@ html.space-choose body{overflow:hidden}
       if (P.sup && P.sup.card && !missingOf(P.sup.card).length) { await joinInvite(); }
       else { P.supEdit = true; P.supDraft = JSON.parse(JSON.stringify((P.sup && P.sup.card) || { name: myName(), docs: {}, packs: [] })); P.supDraft.docs = P.supDraft.docs || {}; P.supDraft.packs = P.supDraft.packs || []; P.supFiles = {}; render(); window.scrollTo(0, 0); }
     }
-    else if (a === 'send') { P.sendOpen = true; render(); if (!P.allPr) { try { const s = await P.db.collection('pr').get(); P.allPr = docs(s); } catch (x) { P.allPr = []; } render(); } }
+    else if (a === 'send') { P.sendOpen = true; render(); }
     else if (a === 'sendClose') { P.sendOpen = false; render(); }
-    else if (a === 'sendTo') { b.disabled = true; try { const hit = await joinByCode(b.dataset.c, (P.sup && P.sup.card && P.sup.card.name) || myName()); mainToast('הכרטיס נשלח ל' + hit.p.name.replace('רשימת הספקים של ', '')); } catch (x) { mainToast(x && /[א-ת]/.test(x.message) ? x.message : 'לא הצלחנו לשלוח'); } render(); }
   });
   document.addEventListener('input', e => { if (e.target && e.target.id === 'rqPrQ') { P.prQ = e.target.value; const pos = e.target.selectionStart; render(); const n = $('rqPrQ'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) { } } } });
   async function joinInvite() {
     if (!P.invite || !P.inviteFrom || P.inviteFrom.bad) return;
-    try { await joinByCode(P.invite, (P.sup && P.sup.card && P.sup.card.name) || myName()); mainToast('הכרטיס נשלח ל' + P.inviteFrom.name + ' ✓'); }
+    try { await joinByCode(P.invite, (P.sup && P.sup.card && P.sup.card.name) || myName()); mainToast('הבקשה נשלחה ל' + P.inviteFrom.name + '. ממתין לאישור'); }
     catch (x) { mainToast(x && /[א-ת]/.test(x.message) ? x.message : 'לא הצלחנו לשלוח'); }
     render();
   }
@@ -1929,37 +2015,72 @@ html.space-choose body{overflow:hidden}
      inbox/{producer}/r/{id}, /f/{id}__t — what a supplier sent from the form, sealed to the producer only */
   async function syncPub() {
     if (!FB || P.ready !== true || !P.pr || !P.pr.supCode) return;
-    const want = { owner: P.me, name: P.pr.name || '', logo: safeLogo(P.pr.logo) || '', pub: K.pub, code: P.pr.supCode };
+    const want = { owner: P.me, name: P.pr.name || '', logo: safeLogo(P.pr.logo) || '', pub: K.pub, code: P.pr.supCode, email: myMail() };
     const key = JSON.stringify(want); if (P.pubKey === key) return;
     try { await P.db.doc('pub/' + P.pr.supCode).set(want); P.pubKey = key; } catch (e) { }
   }
   const inAad = (owner, id, ver) => ['in', owner, id, ver].join('|');
-  let inBusy = false;
+  P.inq = []; let inSq = 0, inBusy = false;
   function startInbox() {
     if (!FB) return;
-    sub('inbox', () => P.db.collection('inbox/' + P.me + '/r').onSnapshot(s => { importInbox(docs(s)); }, () => { }));
+    sub('inbox', () => P.db.collection('inbox/' + P.me + '/r').onSnapshot(s => { readInbox(docs(s)); }, () => { }));
   }
-  async function importInbox(list) {
-    if (inBusy || !list.length) return; inBusy = true;
-    const base = 'data/users/' + P.me + '/lists/';
-    for (const d of list) {
-      try {
-        const card = await unseal(d.enc, inAad(P.me, d.id, d.ver)); if (!card) continue;
-        const id = 'f' + d.id; card.docs = card.docs || {}; card.packs = card.packs || [];
-        for (const [t] of DOCS) {
-          if (!card.docs[t]) continue;
-          const fs = await P.db.doc('inbox/' + P.me + '/f/' + d.id + '__' + t).get();
-          if (fs.exists) { const f = await unseal(fs.data().enc, inAad(P.me, d.id + '__' + t, d.ver)); if (f) await P.db.doc(base + 'msupf/' + id + '__' + t).set(f); }
-          try { await P.db.doc('inbox/' + P.me + '/f/' + d.id + '__' + t).delete(); } catch (x) { }
-        }
-        card.fromForm = true;
-        await P.db.doc(base + 'msup/' + id).set({ card, at: Date.now(), form: true });
-        await P.db.doc('inbox/' + P.me + '/r/' + d.id).delete();
-        mainToast('כרטיס ספק חדש התקבל: ' + (card.name || 'ספק'));
-      } catch (e) { }
+  const IN_TXT = ['name', 'phone', 'email', 'area', 'btype', 'bid', 'bank', 'branch', 'acct', 'role', 'rate', 'role2', 'rate2', 'gear', 'notes'];
+  const IN_MIME = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+  const short = (v, n) => typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, n) : '';
+  // only the fields the form really has, as plain text
+  function cleanCard(c) {
+    const o = { docs: {}, packs: [] }; if (!c || typeof c !== 'object') return null;
+    IN_TXT.forEach(k => o[k] = short(c[k], k === 'gear' || k === 'notes' ? 3000 : 200));
+    (Array.isArray(c.packs) ? c.packs : []).slice(0, 30).forEach(p => { if (p) o.packs.push({ name: short(p.name, 200), price: short(p.price, 20) }); });
+    DOCS.forEach(([t]) => { const m = c.docs && c.docs[t]; if (m) o.docs[t] = { name: short(m.name, 200), mime: short(m.mime, 60), size: Number(m.size) || 0, exp: /^\d{4}-\d\d-\d\d$/.test(m.exp || '') ? m.exp : '', at: Number(m.at) || 0 }; });
+    return o;
+  }
+  async function readInbox(list) {
+    const n = ++inSq, out = [];
+    for (const d of list.slice(0, 200)) { const card = cleanCard(await unseal(d.enc, inAad(P.me, d.id, d.ver))); out.push({ id: d.id, ver: d.ver, at: Number(d.at) || 0, card, ok: (P.inq.find(x => x.id === d.id) || {}).ok }); }
+    if (n !== inSq) return; P.inq = out; soon();
+  }
+  const digits = v => String(v || '').replace(/\D/g, '').replace(/^0+/, '');
+  function sameSupplier(c) { return Object.values(P.cards).filter(x => x && !x._locked && ((digits(c.bid) && digits(x.bid) === digits(c.bid)) || (digits(c.phone) && digits(x.phone).replace(/^972/, '') === digits(c.phone).replace(/^972/, '')) || (c.name.trim() && String(x.name || '').trim() === c.name.trim()))); }
+  const bankOf = c => [c.bank, c.branch, c.acct].map(digits).join('-');
+  function inboxBox() {
+    if (!P.inq.length) return '';
+    return '<div class="pv-card rq-ask"><h3>כרטיסי ספק שמחכים לאישור (' + P.inq.length + ')</h3><div class="pv-mu">כל מי שיש לו קישור לטופס יכול למלא אותו. לפני שמאשרים, מתקשרים לספק במספר שאתם כבר מכירים, לא במספר שבטופס, ומוודאים את פרטי הבנק.</div>' + P.inq.map(x => {
+      const c = x.card, del = '<button class="pv-btn fix" data-in="no" data-id="' + esc(x.id) + '">מחיקה</button>';
+      if (!c) return '<div class="rq-pr"><b>כרטיס שלא נפתח</b><div class="pv-act">' + del + '</div></div>';
+      const old = sameSupplier(c), diff = old.some(o => bankOf(o) !== bankOf(c));
+      return '<div class="rq-pr"><b>' + esc(c.name || 'בלי שם') + '</b><div class="pv-mu">' + esc([roleLabel(c.role), c.phone, c.email, c.bid ? 'ח״פ / ת״ז ' + c.bid : ''].filter(Boolean).join(' · ')) + '</div>' +
+        '<div class="pv-note">' + esc('בנק ' + (BANK[c.bank] || '') + ' (' + c.bank + ') · סניף ' + c.branch + ' · חשבון ' + c.acct) + '</div>' +
+        (diff ? '<div class="pv-note fix"><b>שימו לב:</b> כבר יש אצלך ספק עם אותו שם, טלפון או מספר זהות, וחשבון הבנק שלו שונה. אל תאשרו לפני שדיברתם איתו.</div>' : '') +
+        '<div class="pv-act"><button class="pv-btn" data-in="ver" data-id="' + esc(x.id) + '" aria-pressed="' + !!x.ok + '">' + (x.ok ? '✓ ' : '') + 'אימתתי את הבנק בטלפון</button><button class="pv-btn ok" data-in="yes" data-id="' + esc(x.id) + '"' + (x.ok ? '' : ' disabled') + '>הוספה לספקים</button>' + del + '</div></div>'; }).join('') + '</div>';
+  }
+  async function dropInbox(id) {
+    for (const [t] of DOCS) { try { await P.db.doc('inbox/' + P.me + '/f/' + id + '__' + t).delete(); } catch (x) { } }
+    await P.db.doc('inbox/' + P.me + '/r/' + id).delete(); P.inq = P.inq.filter(x => x.id !== id);
+  }
+  async function acceptInbox(x) {
+    const base = 'data/users/' + P.me + '/lists/', id = 'f' + nid(), card = JSON.parse(JSON.stringify(x.card));
+    for (const t of Object.keys(card.docs)) {
+      const fs = await P.db.doc('inbox/' + P.me + '/f/' + x.id + '__' + t).get();
+      const f = fs.exists ? await unseal(fs.data().enc, inAad(P.me, x.id + '__' + t, x.ver)) : null;
+      if (f && IN_MIME.includes(f.mime) && typeof f.data === 'string') await P.db.doc(base + 'msupf/' + id + '__' + t).set({ name: short(f.name, 200), mime: f.mime, size: Number(f.size) || 0, data: f.data });
+      else delete card.docs[t];
     }
-    inBusy = false;
+    card.fromForm = true;
+    await P.db.doc(base + 'msup/' + id).set({ card, at: Date.now(), form: true, bankOk: Date.now() });
+    await dropInbox(x.id);
   }
+  document.addEventListener('click', async e => {
+    const b = e.target.closest && e.target.closest('[data-in]'); if (!b || !host() || !host().contains(b)) return;
+    const x = P.inq.find(q => q.id === b.dataset.id), a = b.dataset.in; if (!x || inBusy) return;
+    if (a === 'ver') { x.ok = !x.ok; render(); return; }
+    if (a === 'no' && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'לחצו שוב למחיקה'; return; }
+    if (a === 'yes' && !x.ok) return;
+    inBusy = true; b.disabled = true;
+    try { if (a === 'yes') { await acceptInbox(x); mainToast('הספק נוסף'); } else if (a === 'no') { await dropInbox(x.id); mainToast('הכרטיס נמחק'); } } catch (err) { mainToast('לא הצלחנו לשמור. נסו שוב'); }
+    inBusy = false; render();
+  });
   // overtime estimate for planning, when the journal's calculator is not on the page
   function estimatePay(e) {
     if (!window.ACT) return null;

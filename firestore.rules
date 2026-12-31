@@ -54,22 +54,47 @@ service cloud.firestore {
     // ===== producers (p/) and the supplier form (s/) =====
     function signedIn() { return request.auth != null; }
     function isMe(u) { return request.auth != null && request.auth.uid == u; }
-    // a producer's productions, and who joined them: readable by signed-in users, each writes only their own
-    match /pr/{uid} { allow read: if signedIn(); allow write: if isMe(uid); }
-    match /join/{uid} { allow read: if signedIn(); allow write: if isMe(uid); }
+    function myMail(m) { return request.auth.token.email == m && request.auth.token.email_verified == true; }
+    // I asked this producer to join / this producer approved me
+    function asked(producer, crew) { return exists(/databases/$(database)/documents/ask/$(producer)/r/$(crew)); }
+    function approved(producer) { return signedIn() && exists(/databases/$(database)/documents/mem/$(producer)/r/$(request.auth.uid)) && get(/databases/$(database)/documents/mem/$(producer)/r/$(request.auth.uid)).data.pids.size() > 0; }
+    // join codes: open one by one, never listed. One owner per code, and the email is the owner's real one
+    match /code/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if codeOk(request.resource.data) && code.matches('^[A-Z0-9]{8}$');
+      allow update: if isMe(resource.data.owner) && codeOk(request.resource.data);
+      allow delete: if signedIn() && isMe(resource.data.owner);
+    }
+    function codeOk(d) { return isMe(d.owner) && myMail(d.email) && d.keys().hasOnly(['owner', 'pid', 'name', 'company', 'oname', 'email']) && d.pid is string; }
+    // a request to join: written by the crew member, read by that member and the producer
+    match /ask/{producer}/r/{crew} {
+      allow read: if isMe(producer) || isMe(crew);
+      allow create, update: if isMe(crew) && myMail(request.resource.data.email) && request.resource.data.keys().hasOnly(['name', 'email', 'pub', 'pids', 'at']) && request.resource.data.pids is list && request.resource.data.pids.size() < 200;
+      allow delete: if isMe(crew);
+    }
+    // the approval: written by the producer only
+    match /mem/{producer}/r/{crew} { allow read: if isMe(producer) || isMe(crew); allow write: if isMe(producer); }
+    match /pr/{uid} { allow get: if isMe(uid) || approved(uid); allow list: if false; allow write: if isMe(uid); }
+    match /join/{uid} { allow get: if isMe(uid); allow list: if false; allow write: if isMe(uid); }
     // encrypted day summaries, decisions, call sheets, supplier cards and requests: each writes only under their own id
-    match /rep/{uid}/r/{id} { allow read: if signedIn(); allow write: if isMe(uid); }
-    match /ok/{uid}/r/{id} { allow read: if signedIn(); allow write: if isMe(uid); }
-    match /cs/{uid}/r/{id} { allow read: if signedIn(); allow write: if isMe(uid); }
-    match /sup/{uid}/r/{id} { allow read: if signedIn(); allow write: if isMe(uid); }
-    match /req/{uid}/r/{id} { allow read: if signedIn(); allow write: if isMe(uid); }
+    match /rep/{uid}/r/{id} { allow read: if isMe(uid) || (signedIn() && resource.data.owner == request.auth.uid && asked(request.auth.uid, uid)); allow write: if isMe(uid); }
+    match /ok/{uid}/r/{id} { allow read: if isMe(uid) || (signedIn() && resource.data.crew == request.auth.uid); allow write: if isMe(uid); }
+    match /cs/{uid}/r/{id} { allow read: if isMe(uid) || approved(uid); allow write: if isMe(uid); }
+    match /sup/{uid}/r/{id} { allow read: if isMe(uid) || (signedIn() && asked(request.auth.uid, uid)); allow write: if isMe(uid); }
+    match /req/{uid}/r/{id} { allow read: if isMe(uid) || isMe(id); allow write: if isMe(uid); }
     // what the supplier form shows for a code: anyone may open one code, nobody may list them
     match /pub/{code} {
       allow get: if true;
       allow list: if false;
-      allow create: if isMe(request.resource.data.owner);
-      allow update: if isMe(resource.data.owner) && isMe(request.resource.data.owner);
+      allow create: if pubOk(code, request.resource.data);
+      allow update: if isMe(resource.data.owner) && pubOk(code, request.resource.data);
       allow delete: if isMe(resource.data.owner);
+    }
+    // the form's page belongs to whoever owns the same supplier code
+    function pubOk(code, d) {
+      let c = get(/databases/$(database)/documents/code/$(code)).data;
+      return isMe(d.owner) && myMail(d.email) && c.owner == request.auth.uid && c.pid == '_sup';
     }
     // the supplier form writes here with no login; only the producer reads and deletes; nobody edits
     match /inbox/{uid}/{kind}/{id} {
@@ -78,6 +103,10 @@ service cloud.firestore {
       allow create: if kind in ['r', 'f']
         && request.resource.data.keys().hasOnly(['at', 'ver', 'code', 'enc'])
         && request.resource.data.code is string
+        && request.resource.data.at is int
+        && request.resource.data.ver is string && request.resource.data.ver.size() < 60
+        && request.resource.data.enc.ct is string
+        && request.resource.data.enc.ct.size() < (kind == 'r' ? 60000 : 1040000)
         && exists(/databases/$(database)/documents/pub/$(request.resource.data.code))
         && get(/databases/$(database)/documents/pub/$(request.resource.data.code)).data.owner == uid;
     }
