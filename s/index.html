@@ -2,6 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.gstatic.com 'sha256-8OAdHn8lM3YZAS0SxzyKiuYQg8b+uF4Zk2nuNv4hXO0='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://www.gstatic.com; frame-src 'none'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <title>כרטיס ספק · על הסט</title>
@@ -78,6 +79,8 @@ textarea{min-height:76px;resize:vertical}
 <script src="../act.js"></script>
 <script>
 {
+  let foreign = false; try { foreign = window.top !== window && window.top.location.host !== location.host; } catch (e) { foreign = true; }
+  if (foreign) { document.documentElement.textContent = ''; throw new Error('framed'); }
   firebase.initializeApp({apiKey:"AIzaSyCxE53eaF3yluElTZbQR4R7_yookALKDZc",authDomain:"al-haset.firebaseapp.com",projectId:"al-haset",storageBucket:"al-haset.firebasestorage.app",messagingSenderId:"310857119045",appId:"1:310857119045:web:c955cec474adeb14f1fa2c"});
   const db = firebase.firestore(); try { db.settings({ experimentalForceLongPolling: true, merge: true }); } catch (e) { }
   const $ = id => document.getElementById(id);
@@ -91,8 +94,9 @@ textarea{min-height:76px;resize:vertical}
   const code = (/^#([A-Za-z0-9]{8})$/.exec(location.hash || '') || [])[1];
   const S = { c: { docs: {}, packs: [] }, files: {}, rp: false, dept: -1, busy: false, owner: null };
   let draftKey = code ? 'supform-' + code.toUpperCase() : '';
-  try { const d = JSON.parse(localStorage.getItem(draftKey) || 'null'); if (d) S.c = Object.assign(S.c, d, { docs: {} }); } catch (e) { }
-  const keep = () => { try { const c = Object.assign({}, S.c, { docs: {} }); localStorage.setItem(draftKey, JSON.stringify(c)); } catch (e) { } };
+  try { Object.keys(localStorage).forEach(k => { if (k.startsWith('supform-')) localStorage.removeItem(k); }); } catch (e) { }
+  try { const d = JSON.parse(sessionStorage.getItem(draftKey) || 'null'); if (d) S.c = Object.assign(S.c, d, { docs: {} }); } catch (e) { }
+  const keep = () => { try { const c = Object.assign({}, S.c, { docs: {} }); ['bid', 'bank', 'branch', 'acct'].forEach(k => delete c[k]); sessionStorage.setItem(draftKey, JSON.stringify(c)); } catch (e) { } };
 
   /* encryption: AES-256-GCM, its key wrapped with the producer's RSA-OAEP public key — only the producer can open it */
   const b64 = buf => { const a = new Uint8Array(buf); let s = ''; for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return btoa(s); };
@@ -150,7 +154,7 @@ textarea{min-height:76px;resize:vertical}
       '<div class="mu" style="margin-bottom:6px">חבילות ציוד קבועות ומחיר לכל חבילה</div><div id="packs">' + packs() + '</div><button type="button" class="btn wide" data-a="addPack">+ חבילת ציוד</button></div>';
     h += '<div class="card"><h2>מסמכים</h2><div id="docs">' + docsHtml() + '</div><div class="mu" style="margin-top:6px">תמונה או PDF. תמונות מוקטנות לבד.</div></div>';
     h += '<div class="card"><label>הערות<textarea data-k="notes" placeholder="למשל: תעריף משתנה לפי סוג הפרויקט">' + esc(c.notes || '') + '</textarea></label>' +
-      '<div class="lock"><span aria-hidden="true">🔒</span><span>הפרטים מוצפנים כבר בטלפון שלך, ורק ' + esc(S.name) + ' יכול לפתוח אותם. אין צורך באפליקציה או בהרשמה.</span></div></div>';
+      '<div class="lock"><span aria-hidden="true">🔒</span><span>הפרטים מוצפנים כבר בטלפון שלך, ונשלחים אל ' + esc(S.name) + '. משתמשים אחרים לא יכולים לפתוח אותם. אין צורך באפליקציה או בהרשמה.</span></div></div>';
     return h;
   }
   function packs() { return (S.c.packs || []).map((p, i) => '<div class="pk"><input data-p="' + i + '" data-f="name" value="' + esc(p.name || '') + '" placeholder="שם החבילה" aria-label="שם החבילה"><input inputmode="decimal" data-p="' + i + '" data-f="price" value="' + esc(p.price || '') + '" placeholder="₪" aria-label="מחיר"><button type="button" class="btn ghost" data-a="delPack" data-i="' + i + '" aria-label="הסרה">✕</button></div>').join(''); }
@@ -199,7 +203,7 @@ textarea{min-height:76px;resize:vertical}
       }
       const card = JSON.parse(JSON.stringify(S.c)); card.packs = (card.packs || []).filter(p => p.name || p.price);
       await db.doc('inbox/' + S.owner + '/r/' + id).set({ at, ver, code: S.code, enc: await seal(card, S.pub, S.owner, ['in', S.owner, id, ver].join('|')) });
-      try { localStorage.removeItem(draftKey); } catch (e) { }
+      try { sessionStorage.removeItem(draftKey); } catch (e) { }
       $('bar').hidden = true;
       main.innerHTML = '<div class="card lead done"><div class="check" aria-hidden="true">✓</div><h2>תודה! הכרטיס נשלח</h2><p class="mu" style="margin-top:8px">הפרטים הגיעו מוצפנים אל ' + esc(S.name) + '. אפשר לסגור את הדף.</p></div>';
       window.scrollTo(0, 0);

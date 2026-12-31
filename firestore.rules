@@ -66,16 +66,22 @@ service cloud.firestore {
       allow update: if isMe(resource.data.owner) && codeOk(request.resource.data);
       allow delete: if signedIn() && isMe(resource.data.owner);
     }
-    function codeOk(d) { return isMe(d.owner) && myMail(d.email) && d.keys().hasOnly(['owner', 'pid', 'name', 'company', 'oname', 'email']) && d.pid is string; }
+    function codeOk(d) { return isMe(d.owner) && myMail(d.email) && d.keys().hasOnly(['owner', 'pid', 'name', 'company', 'oname', 'email']) && d.pid is string && d.pid.size() < 100 && d.name.size() < 300 && d.company.size() < 300 && d.oname.size() < 300; }
     // a request to join: written by the crew member, read by that member and the producer
     match /ask/{producer}/r/{crew} {
       allow read: if isMe(producer) || isMe(crew);
-      allow create, update: if isMe(crew) && myMail(request.resource.data.email) && request.resource.data.keys().hasOnly(['name', 'email', 'pub', 'pids', 'at']) && request.resource.data.pids is list && request.resource.data.pids.size() < 200;
+      allow create, update: if isMe(crew) && myMail(request.resource.data.email) && request.resource.data.keys().hasOnly(['name', 'email', 'pub', 'pids', 'at']) && request.resource.data.pids is list && request.resource.data.pids.size() < 200 && request.resource.data.name.size() < 300 && request.resource.data.pub.n.size() < 1500;
       allow delete: if isMe(crew);
     }
     // the approval: written by the producer only
     match /mem/{producer}/r/{crew} { allow read: if isMe(producer) || isMe(crew); allow write: if isMe(producer); }
-    match /pr/{uid} { allow get: if isMe(uid) || approved(uid); allow list: if false; allow write: if isMe(uid); }
+    match /pr/{uid} { allow get: if isMe(uid); allow list: if false; allow write: if isMe(uid); }
+    // one production, as its approved members see it: no codes, nothing about the producer's other productions
+    match /prd/{producer}/r/{pid} {
+      allow get: if isMe(producer) || (approved(producer) && pid in get(/databases/$(database)/documents/mem/$(producer)/r/$(request.auth.uid)).data.pids);
+      allow list: if isMe(producer);
+      allow write: if isMe(producer);
+    }
     match /join/{uid} { allow get: if isMe(uid); allow list: if false; allow write: if isMe(uid); }
     // encrypted day summaries, decisions, call sheets, supplier cards and requests: each writes only under their own id
     match /rep/{uid}/r/{id} { allow read: if isMe(uid) || (signedIn() && resource.data.owner == request.auth.uid && asked(request.auth.uid, uid)); allow write: if isMe(uid); }
